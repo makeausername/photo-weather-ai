@@ -255,7 +255,10 @@ set +a
 ensure_light_pollution_directories
 compose config >/dev/null
 
-bash "${SCRIPT_DIR}/check-cloudflare.sh"
+check_site_certificate
+if [[ "$SITE_ACCESS" == direct && ! -s deploy/Caddyfile ]]; then
+  sed "s/DOMAIN_PLACEHOLDER/${DOMAIN}/g" deploy/Caddyfile.direct.template > deploy/Caddyfile
+fi
 gateway_call prepare
 build_production_images
 

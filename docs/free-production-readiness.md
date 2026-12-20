@@ -1,5 +1,7 @@
 # 免费版海外服务器与 Cloudflare 上线准备
 
+> 新版新站默认域名直连，旧站保留原访问方式。直连时将 A 记录指向服务器，确认 TCP 80/443 可达，执行 `sudo bash scripts/install.sh --shared --direct`。Caddy 自动办理公网证书，无需以下 Cloudflare 配置。本页后续内容记录的是可选的 Cloudflare 部署方案。当前部署入口见[多网站网关说明](../deploy/site-gateway/README.md)。
+
 检查日期：2026-10-23。适用范围：当前免费版，访客免注册、无广告、无订阅，天气只用和风天气与 Open-Meteo，正式地图使用高德；采用新数据库，不迁移旧记录。
 
 **免费版上线适配已提交到 [PR #40](https://github.com/makeausername/photo-weather-ai/pull/40)，尚未部署。** 本地生产构建与真实数据库联调通过；新增 GitHub Actions 检查代码质量与 Linux Docker 整套启动，合并以 PR 最新提交的两项检查通过为准。正式和风/高德凭据、Cloudflare 公网链路仍需在上线验收阶段完成。

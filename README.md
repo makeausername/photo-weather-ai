@@ -2,7 +2,7 @@
 
 ## 同一台服务器运行多个网站
 
-在当前源码目录执行 `sudo bash scripts/install.sh --shared` 可接入公共网关。首次安装需要准备 Cloudflare 域名和对应的源站证书。独立部署使用 `--standalone`。更新、恢复、备份与卸载沿用首次选择，旧站保持独立模式。详见[公共网关与多站点部署](deploy/site-gateway/README.md)。
+在当前源码目录执行 `sudo bash scripts/install.sh --shared --direct` 可接入公共网关。新站默认域名直连，由 Caddy 自动申请、续期 HTTPS 证书。独立部署使用 `--standalone`。需要 Cloudflare 代理时用 `--cloudflare` 替换 `--direct`，并准备源站证书。更新和恢复沿用原有配置。详见[公共网关与多站点部署](deploy/site-gateway/README.md)。
 
 ## 免费版本地预览（2026-10-23）
 

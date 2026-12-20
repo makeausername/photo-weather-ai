@@ -32,6 +32,8 @@ class Echo(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.send_response(200)
+        if any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Real-IP", "X-Site-Client", "Forwarded")):
+            self.send_header("X-Test-Untrusted-Header", "present")
         self.end_headers()
         self.wfile.write(json.dumps([self.path, self.headers.get("X-Forwarded-For"),
                                      self.headers.get("X-Forwarded-Proto")]).encode())
@@ -43,8 +45,11 @@ def request(name, path, port, cf="203.0.113.10"):
     conn = http.client.HTTPSConnection(name, port, context=ctx, timeout=5)
     conn.sock = ctx.wrap_socket(raw, server_hostname=name)
     conn.request("GET", path, headers={"CF-Connecting-IP": cf, "X-Site-Client": "fake",
-                                       "X-Forwarded-For": "192.0.2.252"})
+                                       "X-Forwarded-For": "192.0.2.252", "X-Real-IP": "fake",
+                                       "Forwarded": "for=192.0.2.252"})
     response = conn.getresponse()
+    if name != "new.example.test":
+        assert not response.getheader("X-Test-Untrusted-Header")
     data = response.read()
     conn.close()
     return response, data
@@ -61,7 +66,7 @@ def run(tmp, backend):
     policy = (gw.SOURCE/"cloudflare.caddy").read_text()
     (tmp/"cloudflare.caddy").write_text(policy)
     config = tmp/"Caddyfile"
-    sites = dict(weather=dict(domain="wx.example.test", port=8080, cert="a"*64),
+    sites = dict(weather=dict(domain="wx.example.test", port=8080),
                  portfolio=dict(domain="photos.example.test", port=8080))
     # Keep ingress rules, substitute local certificate and ports, disable ACME.
     def render(trust):
@@ -72,7 +77,8 @@ def run(tmp, backend):
         s = s.replace("tls /etc/caddy/"+"a"*64+".pem /etc/caddy/"+"a"*64+".key", "tls local.pem local.key")
         for name in ["wx", "photos", "new"]:
             host = name+".example.test"
-            s = s.replace(host+" {",f"https://{host}:{edge} {{" + ("" if name=="wx" else "\n  tls local.pem local.key"))
+            manual = any(site["domain"] == host and site.get("cert") for site in sites.values())
+            s = s.replace(host+" {",f"https://{host}:{edge} {{" + ("" if manual else "\n  tls local.pem local.key"))
         s = s.replace("gw-weather:8080", f"{addr}:{wx}").replace("gw-portfolio:8080",f"{addr}:{photo}").replace("gw-blog:8080", f"{addr}:{backend}")
         for base, port in [(root, wx), (Path(portfolio), photo)]:
             h = (base / "deploy/Caddyfile.shared").read_text().replace(":8080 {",f"http://:{port} {{")
@@ -87,16 +93,21 @@ def run(tmp, backend):
         result = subprocess.run(cmd,cwd=tmp,env=env,capture_output=True,timeout=20)
         if expect != (result.returncode == 0):
             raise AssertionError(result.stderr.decode()[-850:])
-    def check_photo():
+    def check_photo(client=addr):
         r, data = request("photos.example.test","/api/site",edge)
         assert r.status==200 and r.getheader("X-Kosmo-Instance")=="a"*32, (r.status, data)
-        assert json.loads(data)==["/api/site",addr,"https"], data
-    def check_weather():
+        assert json.loads(data)==["/api/site",client,"https"], data
+    def check_weather(client="203.0.113.10"):
         r, data = request("wx.example.test","/api/service/health",edge)
-        assert r.status==200 and json.loads(data)==["/health","203.0.113.10","https"],(r.status,data)
+        assert r.status==200 and json.loads(data)==["/health",client,"https"],(r.status,data)
         assert "no-store" in r.getheader("Cache-Control","")
         assert request("wx.example.test","/billing",edge)[0].status == 410
-    for candidate in [gw.render({}),gw.render(dict(blog=dict(domain="new.example.test",port=8080)))]:
+    for candidate in [gw.render({}), gw.render(sites),
+                      (root/"deploy/Caddyfile.direct.template").read_bytes().replace(b"DOMAIN_PLACEHOLDER", b"wx.example.test"),
+                      (Path(portfolio)/"deploy/Caddyfile").read_bytes().replace(b"{$DOMAIN}", b"photos.example.test"),
+                      (Path(portfolio)/"deploy/Caddyfile.cloudflare").read_bytes()
+                       .replace(b"{$DOMAIN}", b"photos.example.test").replace(b"/etc/caddy/cloudflare.caddy", b"cloudflare.caddy")
+                       .replace(b"/etc/caddy/origin/origin.", b"local.")]:
         config.write_bytes(candidate)
         call("validate")
     render(False)
@@ -112,6 +123,21 @@ def run(tmp, backend):
                         break
                 except OSError:
                     time.sleep(.1)
+            check_photo()
+            check_weather(addr)
+            print("Both direct sites ignore spoofed proxy addresses")
+            sites["portfolio"]["cert"] = "a"*64
+            render(False)
+            call("reload")
+            assert request("photos.example.test","/api/site",edge)[0].status == 403
+            render(True)
+            call("reload")
+            check_photo("203.0.113.10")
+            check_weather(addr)
+            del sites["portfolio"]["cert"]
+            sites["weather"]["cert"] = "a"*64
+            render(False)
+            call("reload")
             check_photo()
             assert request("wx.example.test","/api/service/health",edge)[0].status==403
             print("Direct origin rejection and portfolio identity passed")

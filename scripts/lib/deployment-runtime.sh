@@ -19,21 +19,26 @@ ensure_host_dependencies() {
 }
 
 verify_public_https() {
-  local attempt body
-  for attempt in 1 2 3; do
+  local attempt body attempts=3
+  if [[ "${SITE_ACCESS:-cloudflare}" == direct ]]; then attempts=30; fi
+  for ((attempt=1; attempt<=attempts; attempt++)); do
     if curl -fsS --connect-timeout 5 --max-time 15 "https://${DOMAIN}" >/dev/null 2>&1 &&
        body="$(curl -fsS --connect-timeout 5 --max-time 15 "https://${DOMAIN}/api/service/health" 2>/dev/null)" &&
        printf '%s' "${body}" | python3 -c 'import json,sys; data=json.load(sys.stdin); sys.exit(0 if data.get("status")=="ok" else 1)' 2>/dev/null; then
       printf 'HTTPS 首页与 API 健康检查通过：https://%s\n' "${DOMAIN}"
       return 0
     fi
-    if [[ "${attempt}" -lt 3 ]]; then
-      printf '公网验证尚未通过，正在重试（%s/3）…\n' "${attempt}" >&2
+    if [[ "${attempt}" -lt "$attempts" ]]; then
+      printf '公网验证尚未通过，正在重试（%s/%s）…\n' "${attempt}" "$attempts" >&2
       sleep 3
     fi
   done
   echo "容器已启动，但公网访问尚未验证通过，未完成上线。" >&2
-  echo "请检查 Cloudflare 橙云、Full (strict)、域名解析、证书和 80/443 端口。" >&2
+  if [[ "${SITE_ACCESS:-cloudflare}" == direct ]]; then
+    echo "请检查域名 A/AAAA 直连解析、CAA、80/443 端口和 Caddy 的证书申请日志。" >&2
+  else
+    echo "请检查 Cloudflare 橙云、Full (strict)、域名解析、证书和 80/443 端口。" >&2
+  fi
   echo "修正后运行 bash scripts/resume-install.sh；不要删除数据库或重新初始化。" >&2
   return 1
 }
