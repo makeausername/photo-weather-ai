@@ -40,6 +40,11 @@ jobs:
       - run: node --test scripts/free-local-db.test.mjs
       - run: python3 scripts/test-production-env.py
       - run: python3 scripts/test-installer-runtime.py
+      - name: Check shared gateway and both deployment modes
+        run: |
+          python3 -B deploy/site-gateway/test_gateway.py
+          bash deploy/site-gateway/test_modes.sh
+          python3 -B deploy/site-gateway/test_compose.py
       - run: pnpm audit --prod
 
   production-containers:

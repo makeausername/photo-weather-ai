@@ -1,5 +1,9 @@
 # Photo Weather AI
 
+## 同一台服务器运行多个网站
+
+在当前源码目录执行 `sudo bash scripts/install.sh --shared` 可接入公共网关。首次安装需要准备 Cloudflare 域名和对应的源站证书。独立部署使用 `--standalone`。更新、恢复、备份与卸载沿用首次选择，旧站保持独立模式。详见[公共网关与多站点部署](deploy/site-gateway/README.md)。
+
 ## 免费版本地预览（2026-10-23）
 
 运行 `node scripts/dev-free-local.mjs`，打开 `http://127.0.0.1:3100`。无需注册、没有付费入口，天气仅使用和风天气与 Open-Meteo。当前阶段仅本地开发，未部署。

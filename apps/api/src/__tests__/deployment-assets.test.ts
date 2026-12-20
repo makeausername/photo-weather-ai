@@ -526,7 +526,7 @@ describe("production deployment assets", () => {
       expect(source).toContain('ENV_FILE=".env.production"');
       expect(source).toContain('COMPOSE_FILE="docker-compose.prod.yml"');
       expect(source).toContain("compose() {");
-      expect(source).toMatch(/docker_cmd compose(?: "\$\{profiles\[@\]\}")? --env-file "\$ENV_FILE" -f "\$COMPOSE_FILE" "\$@"/);
+      expect(source).toMatch(/docker_cmd compose(?: "\$\{profiles\[@\]\}")? --env-file "\$ENV_FILE" -f "\$COMPOSE_FILE"(?: "\$\{SITE_COMPOSE\[@\]\}")? "\$@"/);
 
       for (const line of source.split(/\r?\n/)) {
         const invokesDockerCompose = /\bdocker(?:_cmd)? compose\b/.test(line);

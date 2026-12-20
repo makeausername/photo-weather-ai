@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE=".env.production"
 COMPOSE_FILE="docker-compose.prod.yml"
+. "$SCRIPT_DIR/lib/site-mode.sh" "" no
 
 cd "${PROJECT_ROOT}"
 
@@ -23,7 +24,7 @@ docker_cmd() {
 }
 
 compose() {
-  docker_cmd compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker_cmd compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
 if [[ ! -f "${ENV_FILE}" ]]; then
@@ -56,7 +57,7 @@ cp "${ENV_FILE}" "${backup_dir}/env.production.backup"
 chmod 600 "${backup_dir}/env.production.backup"
 
 # Provider credentials live in PostgreSQL; the dump and the source configuration are sensitive.
-backup_paths=(deploy/Caddyfile deploy/cloudflare.caddy deploy/certs deploy/calibration)
+backup_paths=(.env.production.mode deploy/Caddyfile deploy/cloudflare.caddy deploy/certs deploy/calibration)
 existing_paths=()
 for item in "${backup_paths[@]}"; do [[ ! -e "${item}" ]] || existing_paths+=("${item}"); done
 if [[ "${#existing_paths[@]}" -gt 0 ]]; then

@@ -1,0 +1,28 @@
+(site_identity) {
+  header_up X-Forwarded-For {http.request.header.X-Site-Client}
+  header_up X-Forwarded-Proto https
+  header_up -X-Site-Client
+}
+
+:8080 {
+  encode zstd gzip
+  route {
+    @private path /api/* /admin /admin/* /admin-preview /admin-preview/*
+    header @private >Cache-Control "no-store"
+    @retired path /billing /billing/*
+    respond @retired 410
+    handle_path /api/service/* {
+      reverse_proxy api:4000 {
+        import site_identity
+      }
+    }
+    handle_path /api/* {
+      reverse_proxy api:4000 {
+        import site_identity
+      }
+    }
+    reverse_proxy web:3000 {
+      import site_identity
+    }
+  }
+}

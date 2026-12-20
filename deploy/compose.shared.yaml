@@ -1,0 +1,13 @@
+# Paths are relative to the first Compose file at the repository root.
+services:
+  caddy:
+    ports: !reset []
+    volumes: !override
+      - ./deploy/Caddyfile.shared:/etc/caddy/Caddyfile:ro
+    networks:
+      gateway:
+        aliases: [gw-weather]
+networks:
+  gateway:
+    name: site-gw-weather
+    external: true

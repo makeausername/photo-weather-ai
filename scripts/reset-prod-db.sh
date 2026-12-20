@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE=".env.production"
 COMPOSE_FILE="docker-compose.prod.yml"
+. "$SCRIPT_DIR/lib/site-mode.sh" "" no
 COMPOSE_PROJECT_NAME_DEFAULT="photo-weather-ai"
 
 cd "${PROJECT_ROOT}"
@@ -24,7 +25,7 @@ docker_cmd() {
 }
 
 compose() {
-  docker_cmd compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker_cmd compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
 load_env_file() {

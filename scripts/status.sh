@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE=".env.production"
 COMPOSE_FILE="docker-compose.prod.yml"
+. "$SCRIPT_DIR/lib/site-mode.sh" "" no
 CHECK_ENV_SCRIPT="${SCRIPT_DIR}/check-env-production.sh"
 
 cd "${PROJECT_ROOT}"
@@ -24,7 +25,7 @@ docker_cmd() {
 }
 
 compose() {
-  docker_cmd compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker_cmd compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
 if [[ ! -f "${ENV_FILE}" ]]; then
@@ -71,6 +72,7 @@ compose exec -T postgres pg_isready -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" ||
 echo
 echo "Caddy status:"
 compose ps caddy || true
+gateway_call status
 
 echo
 echo "Internal astro-service health from the app network:"
