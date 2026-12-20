@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE=".env.production"
 COMPOSE_FILE="docker-compose.prod.yml"
+. "$SCRIPT_DIR/lib/site-mode.sh" "" no
 INSTALL_LOG="${PROJECT_ROOT}/deploy/install.log"
 CHECK_ENV_SCRIPT="${SCRIPT_DIR}/check-env-production.sh"
 INSTALLER_INPUT_LIB="${SCRIPT_DIR}/lib/installer-input.sh"
@@ -34,7 +35,7 @@ docker_cmd() {
 compose() {
   local profiles=()
   if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then profiles=(--profile astro); fi
-  docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
 mask_database_url() {
@@ -255,6 +256,7 @@ ensure_light_pollution_directories
 compose config >/dev/null
 
 bash "${SCRIPT_DIR}/check-cloudflare.sh"
+gateway_call prepare
 build_production_images
 
 run_logged "启动数据库和 Redis" compose up -d postgres redis
@@ -270,6 +272,7 @@ run_migrations
 create_and_verify_admin
 
 run_logged "启动免费版生产服务" compose up -d --wait --wait-timeout 180 --remove-orphans postgres redis api web caddy
+gateway_call apply
 verify_public_https
 
 echo "部署恢复完成。"

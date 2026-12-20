@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE=".env.production"
 COMPOSE_FILE="docker-compose.prod.yml"
+. "$SCRIPT_DIR/lib/site-mode.sh" "" no
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 DEPLOY_REVISION="unknown"
 CADDY_TEMPLATE="${PROJECT_ROOT}/deploy/Caddyfile.template"
@@ -35,7 +36,7 @@ docker_cmd() {
 compose() {
   local profiles=()
   if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then profiles=(--profile astro); fi
-  docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
 render_caddyfile() {
@@ -299,6 +300,7 @@ update_checkout
 
 render_caddyfile
 bash "${SCRIPT_DIR}/check-cloudflare.sh"
+gateway_call prepare
 
 echo "Rebuilding production images..."
 build_production_images
@@ -318,6 +320,7 @@ create_and_verify_admin
 echo "Restarting verified free-edition services..."
 compose up -d --wait --wait-timeout 180 --remove-orphans --force-recreate api web caddy
 verify_web_revision
+gateway_call apply
 verify_public_https
 
 echo "Update complete."

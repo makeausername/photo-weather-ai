@@ -27,17 +27,19 @@ APT_LOCK_TIMEOUT_SECONDS="${APT_LOCK_TIMEOUT_SECONDS:-300}"
 
 cd "${PROJECT_ROOT}"
 
+SITE_CHOICE=""
 VERBOSE=0
 for arg in "$@"; do
   case "${arg}" in
     --verbose) VERBOSE=1 ;;
+    --shared|--standalone) SITE_CHOICE="${arg#--}" ;;
     -h|--help)
-      echo "Usage: bash scripts/install.sh [--verbose]"
+      echo "Usage: bash scripts/install.sh [--verbose] [--shared|--standalone]"
       exit 0
       ;;
     *)
       echo "Unknown option: ${arg}"
-      echo "Usage: bash scripts/install.sh [--verbose]"
+      echo "Usage: bash scripts/install.sh [--verbose] [--shared|--standalone]"
       exit 1
       ;;
   esac
@@ -157,7 +159,7 @@ docker_cmd() {
 compose() {
   local profiles=()
   if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then profiles=(--profile astro); fi
-  docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
 require_env_file() {
@@ -1095,6 +1097,7 @@ restart_docker_service() {
 }
 
 configure_docker_registry_mirrors() {
+  if [[ "${SITE_MODE:-standalone}" == shared ]]; then return 0; fi
   if [[ -z "${DOCKER_REGISTRY_MIRRORS}" ]]; then
     return
   fi
@@ -1483,6 +1486,7 @@ provider_enabled_label() {
 }
 
 print_deployment_summary() {
+  echo "  部署方式    $SITE_MODE"
   printf '  网站域名    %s\n' "${DOMAIN}"
   printf '  管理员邮箱  %s\n' "${ADMIN_EMAIL}"
   printf '  管理后台    https://%s/admin/login\n' "${DOMAIN}"
@@ -1615,6 +1619,7 @@ check_https_after_start() {
 }
 
 main() {
+  . "$SCRIPT_DIR/lib/site-mode.sh" "$SITE_CHOICE" yes
   normalize_install_settings
   log_install_settings
   title
@@ -1702,10 +1707,15 @@ main() {
   ensure_light_pollution_directories
   validate_compose_config
   ok "生产 Docker Compose 配置校验通过。"
-  check_ports
+  if [[ "$SITE_MODE" == shared ]]; then
+    gateway_call prepare
+  else
+    check_ports
+  fi
   check_dns
   handle_existing_postgres_volume
   bootstrap_stack
+  gateway_call apply
   check_https_after_start || exit 1
 
   printf '\n'
