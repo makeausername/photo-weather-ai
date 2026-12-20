@@ -1,0 +1,30 @@
+(direct_client) {
+  header_up X-Forwarded-For {remote_host}
+  header_up -CF-Connecting-IP
+  header_up -X-Real-IP
+  header_up -X-Site-Client
+  header_up -Forwarded
+}
+
+DOMAIN_PLACEHOLDER {
+  encode zstd gzip
+  route {
+    @private path /api/* /admin /admin/* /admin-preview /admin-preview/*
+    header @private >Cache-Control "no-store"
+    @retired path /billing /billing/*
+    respond @retired 410
+    handle_path /api/service/* {
+      reverse_proxy api:4000 {
+        import direct_client
+      }
+    }
+    handle_path /api/* {
+      reverse_proxy api:4000 {
+        import direct_client
+      }
+    }
+    reverse_proxy web:3000 {
+      import direct_client
+    }
+  }
+}

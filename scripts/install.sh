@@ -28,18 +28,20 @@ APT_LOCK_TIMEOUT_SECONDS="${APT_LOCK_TIMEOUT_SECONDS:-300}"
 cd "${PROJECT_ROOT}"
 
 SITE_CHOICE=""
+ACCESS_CHOICE=""
 VERBOSE=0
 for arg in "$@"; do
   case "${arg}" in
     --verbose) VERBOSE=1 ;;
     --shared|--standalone) SITE_CHOICE="${arg#--}" ;;
+    --direct|--cloudflare) ACCESS_CHOICE="${arg#--}" ;;
     -h|--help)
-      echo "Usage: bash scripts/install.sh [--verbose] [--shared|--standalone]"
+      echo "Usage: bash scripts/install.sh [--verbose] [--shared|--standalone] [--direct|--cloudflare]"
       exit 0
       ;;
     *)
       echo "Unknown option: ${arg}"
-      echo "Usage: bash scripts/install.sh [--verbose] [--shared|--standalone]"
+      echo "Usage: bash scripts/install.sh [--verbose] [--shared|--standalone] [--direct|--cloudflare]"
       exit 1
       ;;
   esac
@@ -1255,14 +1257,16 @@ check_dns() {
   domain_ips="$(getent ahostsv4 "${DOMAIN}" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)"
 
   if [[ -z "${server_ip}" || -z "${domain_ips}" ]]; then
-    ui_note "暂时无法确认 DNS，请核对 Cloudflare A 记录；稍后将检查实际 HTTPS 链路。"
+    ui_note "暂时无法确认 DNS，请核对域名解析。稍后将检查实际 HTTPS 链路。"
     return
   fi
 
   if [[ " ${domain_ips} " == *" ${server_ip} "* ]]; then
     echo "DNS check passed: ${DOMAIN} resolves to ${server_ip}."
+  elif [[ "$SITE_ACCESS" == direct ]]; then
+    warn "A 记录与当前出口地址不一致，请核对服务器公网 IP，并确认没有错误的 AAAA 记录。"
   else
-    ui_note "域名返回代理地址；开启 Cloudflare 橙云时属于正常情况，最终会检查实际 HTTPS 链路。"
+    ui_note "Cloudflare 代理下域名通常返回代理地址，稍后检查 HTTPS。"
   fi
 }
 
@@ -1487,6 +1491,7 @@ provider_enabled_label() {
 
 print_deployment_summary() {
   echo "  部署方式    $SITE_MODE"
+  echo "  访问方式    $SITE_ACCESS"
   printf '  网站域名    %s\n' "${DOMAIN}"
   printf '  管理员邮箱  %s\n' "${ADMIN_EMAIL}"
   printf '  管理后台    https://%s/admin/login\n' "${DOMAIN}"
@@ -1586,7 +1591,7 @@ verify_admin_account() {
 
 bootstrap_stack() {
   local production_services=(postgres redis api web caddy)
-  bash "${SCRIPT_DIR}/check-cloudflare.sh"
+  check_site_certificate
 
   section 6 "构建与启动"
   build_production_images
@@ -1619,7 +1624,8 @@ check_https_after_start() {
 }
 
 main() {
-  . "$SCRIPT_DIR/lib/site-mode.sh" "$SITE_CHOICE" yes
+  . "$SCRIPT_DIR/lib/site-mode.sh" "$SITE_CHOICE" yes "$ACCESS_CHOICE"
+  if [[ "$SITE_ACCESS" == direct ]]; then CADDY_TEMPLATE="$PROJECT_ROOT/deploy/Caddyfile.direct.template"; fi
   normalize_install_settings
   log_install_settings
   title
@@ -1695,7 +1701,12 @@ main() {
     prepare_admin_password_b64_from_env || fail_install "管理员初始密码格式不正确。"
   fi
   ensure_caddyfile
-  prepare_origin_certificate || fail_install "证书准备尚未完成。"
+  if [[ "$SITE_ACCESS" == cloudflare ]]; then
+    prepare_origin_certificate || fail_install "证书准备尚未完成。"
+  else
+    section 4 '直连 HTTPS'
+    ui_note '域名应直接解析至本机，放行 TCP 80/443。Caddy 会自动申请并续期公网证书。'
+  fi
   section 5 "部署确认"
   print_deployment_summary
   confirm_deployment

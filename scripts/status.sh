@@ -71,6 +71,7 @@ compose exec -T postgres pg_isready -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" ||
 
 echo
 echo "Caddy status:"
+echo "Deployment: $SITE_MODE / $SITE_ACCESS"
 compose ps caddy || true
 gateway_call status
 

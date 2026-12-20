@@ -33,7 +33,7 @@ attrs = termios.tcgetattr(slave)
 attrs[3] &= ~termios.ECHO
 termios.tcsetattr(slave, termios.TCSANOW, attrs)
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 100, 0, 0))
-process = subprocess.Popen(['bash', 'scripts/install.sh', '--standalone'], stdin=slave, stdout=slave,
+process = subprocess.Popen(['bash', 'scripts/install.sh', '--standalone', '--cloudflare'], stdin=slave, stdout=slave,
                            stderr=slave, start_new_session=True,
                            env={**os.environ, 'TERM': 'xterm-256color'})
 os.close(slave)

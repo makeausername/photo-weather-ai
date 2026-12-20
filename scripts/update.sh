@@ -10,6 +10,7 @@ COMPOSE_FILE="docker-compose.prod.yml"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 DEPLOY_REVISION="unknown"
 CADDY_TEMPLATE="${PROJECT_ROOT}/deploy/Caddyfile.template"
+if [[ "$SITE_ACCESS" == direct ]]; then CADDY_TEMPLATE="$PROJECT_ROOT/deploy/Caddyfile.direct.template"; fi
 CADDY_FILE="${PROJECT_ROOT}/deploy/Caddyfile"
 INSTALLER_INPUT_LIB="${SCRIPT_DIR}/lib/installer-input.sh"
 
@@ -52,7 +53,7 @@ render_caddyfile() {
 
   mkdir -p "${PROJECT_ROOT}/deploy"
   sed "s/DOMAIN_PLACEHOLDER/${DOMAIN}/g" "${CADDY_TEMPLATE}" > "${CADDY_FILE}"
-  echo "Rendered deploy/Caddyfile from deploy/Caddyfile.template."
+  echo "Rendered deploy/Caddyfile ($SITE_ACCESS)."
 }
 
 mask_database_url() {
@@ -299,7 +300,7 @@ compose config >/dev/null
 update_checkout
 
 render_caddyfile
-bash "${SCRIPT_DIR}/check-cloudflare.sh"
+check_site_certificate
 gateway_call prepare
 
 echo "Rebuilding production images..."

@@ -57,7 +57,7 @@ cp "${ENV_FILE}" "${backup_dir}/env.production.backup"
 chmod 600 "${backup_dir}/env.production.backup"
 
 # Provider credentials live in PostgreSQL; the dump and the source configuration are sensitive.
-backup_paths=(.env.production.mode deploy/Caddyfile deploy/cloudflare.caddy deploy/certs deploy/calibration)
+backup_paths=(.env.production.mode .env.production.access deploy/Caddyfile deploy/cloudflare.caddy deploy/certs deploy/calibration)
 existing_paths=()
 for item in "${backup_paths[@]}"; do [[ ! -e "${item}" ]] || existing_paths+=("${item}"); done
 if [[ "${#existing_paths[@]}" -gt 0 ]]; then
