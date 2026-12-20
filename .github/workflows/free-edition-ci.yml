@@ -44,7 +44,11 @@ jobs:
         run: |
           python3 -B deploy/site-gateway/test_gateway.py
           bash deploy/site-gateway/test_modes.sh
-          python3 -B deploy/site-gateway/test_compose.py
+          # Some Compose versions stat service env_file paths even with --no-env-resolution.
+          fixture=$(mktemp -d)
+          cp -R deploy docker-compose.prod.yml "$fixture/"
+          cp deploy/env.production.template "$fixture/.env.production"
+          python3 -B "$fixture/deploy/site-gateway/test_compose.py"
       - run: pnpm audit --prod
 
   production-containers:
