@@ -34,7 +34,16 @@ describe("free admin workspace", () => {
         children: null,
       }),
     );
-    expect(adminNavigation).toHaveLength(6);
+    expect(adminNavigation.map((item) => item.href)).toEqual([
+      "/admin",
+      "/admin/providers/weather",
+      "/admin/terrain",
+      "/admin/monitor",
+      "/admin/providers/geo",
+      "/admin/calibration",
+      "/admin/audit",
+      "/admin/settings",
+    ]);
     expect(html.match(/aria-current="page"/g)).toHaveLength(2);
     const activeLinks = html.match(/<a[^>]*aria-current="page"[^>]*>/g) ?? [];
     expect(activeLinks.every((link) => link.includes('href="/admin/providers/geo"'))).toBe(true);

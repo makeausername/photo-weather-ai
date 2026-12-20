@@ -6,6 +6,7 @@ import {
   Illumination,
   MoonPhase as astronomyMoonPhase,
   Observer,
+  Rotation_EQJ_HOR,
   SearchAltitude,
   SearchHourAngle,
   SearchRiseSet,
@@ -41,6 +42,37 @@ const solarAltitudeCrossingDerivationMethod = "solar_altitude_crossing";
 const milkyWayNoteZh = "银河窗口为简化本地估算，实际拍摄仍需结合云量、月光、光污染和地形遮挡。";
 
 let isGalacticCenterDefined = false;
+
+/** The selected observing night belongs to the local date on which it starts.
+ * Use consecutive local noons, including on DST transitions and polar days. */
+export function createNightSky(input: AstroInput) {
+  const context = normalizeInput(input);
+  const { observer, noonUtcMs: start, timezone } = context;
+  const end = zonedDateTimeToUtcMs(addDays(input.date, 1), timezone, 12, 0, 0);
+  ensureGalacticCenterStar();
+  const centerAt = (ms: number) => getBodyHorizontal(Body.Star1, ms, context);
+  function at(ms: number) {
+    const date = new Date(ms);
+    return {
+      center: centerAt(ms),
+      sun: getBodyHorizontal(Body.Sun, ms, context),
+      moon: getBodyHorizontal(Body.Moon, ms, context),
+      phase: astronomyMoonPhase(date),
+      illumination: Illumination(Body.Moon, date).phase_fraction,
+      // Astronomy Engine uses north, west, up, with one row per J2000 basis vector.
+      rotation: Rotation_EQJ_HOR(date, observer).rot.flat(),
+    };
+  }
+  const track = [];
+  for (let ms = start; ms < end; ms += 5 * minuteMs) {
+    track.push({
+      ms,
+      ...centerAt(ms),
+      sunAltitude: getBodyHorizontal(Body.Sun, ms, context).altitude,
+    });
+  }
+  return { start, end, track, at };
+}
 
 export function getSunTimes(input: AstroInput): SunTimes {
   const context = normalizeInput(input);

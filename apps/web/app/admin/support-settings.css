@@ -1,0 +1,244 @@
+.aw-subnav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.vs-config {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(345px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.vs-form fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.vs-form .vs-toggle,
+.vs-placement label,
+.vs-upload,
+.vs-controls,
+.vs-upload > div + div,
+.vs-controls button,
+.vs-upload button,
+.vs-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.vs-form .vs-toggle {
+  font-weight: 600;
+}
+.vs-form input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--primary);
+  flex: none;
+}
+.vs-toggle span {
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--primary);
+  background: var(--muted);
+}
+.vs-form .ops-meta {
+  margin: 4px 0 14px;
+}
+.vs-upload {
+  padding: 10px 0;
+  justify-content: space-between;
+  border-block-start: 1px solid var(--border);
+}
+.vs-upload small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.vs-file,
+.vs-controls button {
+  position: relative;
+  justify-content: center;
+  color: var(--primary);
+  background: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  padding-inline: 14px;
+  border-radius: 9px;
+  font-weight: 550;
+}
+.vs-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.vs-file:focus-within {
+  outline: 3px solid #539fee;
+}
+.vs-upload button {
+  color: #9e3f18;
+  min-width: 44px;
+  justify-content: center;
+}
+.vs-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 550;
+  margin-top: 15px;
+}
+.vs-field :is(input, textarea),
+.vs-preview select {
+  border: 1px solid #cedbd4;
+  background: white;
+  color: var(--foreground);
+  width: 100%;
+  padding: 9px 10px;
+  resize: vertical;
+}
+.vs-preview select {
+  width: auto;
+  padding-block: 0;
+}
+.vs-form fieldset.vs-placement {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 8px;
+  margin-block: 19px;
+}
+.vs-placement legend {
+  font-weight: 600;
+}
+.vs-controls button:first-child {
+  background: var(--primary);
+  color: white;
+}
+.vs-form :disabled,
+.vs-file:has(:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.vs-form fieldset:disabled :disabled {
+  opacity: 1;
+}
+.vs-form [role="status"]:not(:empty),
+.vs-form [role="alert"] {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--primary);
+}
+.vs-form [role="alert"] {
+  color: #963d18;
+}
+.vs-preview .vs-body {
+  margin: 12px auto 0;
+  padding: 16px;
+  border: 1px solid #f1e4d6;
+  border-radius: 18px;
+}
+.vs-preview .vs-card {
+  padding: 17px;
+}
+.vs-preview .vs-card :is(h2, p) {
+  max-width: 90%;
+}
+.vs-preview .vs-code img {
+  max-height: 232px;
+}
+.vs-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 15px 0;
+  background: var(--muted);
+  text-align: center;
+  border-radius: 13px;
+  margin-block: 10px 16px;
+}
+.vs-figures div + div {
+  border-left: 1px solid #d6dfd6;
+}
+.vs-figures strong {
+  font-size: 24px;
+  display: block;
+  line-height: 1.4;
+}
+.vs-figures small {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.vs-table table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.vs-table th,
+.vs-table td {
+  padding: 11px 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.vs-table th:first-child {
+  width: 32%;
+  text-align: left;
+}
+.vs-table thead th {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.vs-stats {
+  scroll-margin-top: 16px;
+}
+@media (max-width: 1150px) {
+  .vs-config {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vs-preview .vs-card,
+  .vs-preview .vs-body {
+    max-width: 390px;
+    margin-inline: auto;
+  }
+}
+@media (max-width: 520px) {
+  .vs-form fieldset.vs-placement {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vs-table th,
+  .vs-table td {
+    padding: 10px 1px;
+    font-size: 13px;
+  }
+  .vs-table thead th {
+    font-size: 12px;
+  }
+  .vs-stats .ops-title {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .vs-preview .vs-body {
+    padding-inline: 10px;
+  }
+  .vs-form .vs-toggle,
+  .vs-upload {
+    font-size: 13px;
+  }
+  .vs-form .vs-upload > div + div {
+    gap: 4px;
+  }
+  .vs-file {
+    padding-inline: 10px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .vs-controls button:enabled:hover,
+  .vs-file:hover {
+    filter: brightness(0.93);
+  }
+}

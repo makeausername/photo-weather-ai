@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePublicSiteSettings } from "./public-site-settings";
 import { siteConfig } from "../site-config";
+import { SupportEntry } from "./voluntary-support";
 export function SiteFooter() {
   const { config } = usePublicSiteSettings();
   return (
@@ -19,6 +20,7 @@ export function SiteFooter() {
         · 地名：GeoNames
       </span>
       <nav aria-label="网站说明">
+        <SupportEntry placement="footer" />
         <Link href="/help">使用说明</Link>
         <Link href="/privacy">隐私</Link>
         <Link href="/terms">条款</Link>

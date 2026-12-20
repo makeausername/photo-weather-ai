@@ -5,6 +5,8 @@ import {
   type ProviderConfigRecord,
 } from "@photo-weather/db";
 import { proxyAmap } from "./amap-map-proxy.js";
+import { loadColumns, loadMountain, usePublicElevation } from "./mountain-profile.js";
+import { z } from "zod";
 
 type Options = { env?: NodeJS.ProcessEnv; dbClient?: DatabaseClient };
 function stringValue(value: unknown) {
@@ -59,6 +61,26 @@ export function publicMapConfig(keys: ReturnType<typeof mapCredentials>, env: No
   };
 }
 export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
+  const pointSchema = z
+    .object({
+      latitude: z.number().finite().min(-85).max(85),
+      longitude: z.number().finite().min(-180).max(180),
+    })
+    .strict();
+  app.post("/maps/profile", async (request, reply) => {
+    const point = pointSchema.safeParse(request.body);
+    reply.header("Cache-Control", "private, no-store");
+    if (!point.success) return reply.code(400).send({ message: "坐标超出采样范围" });
+    if (!usePublicElevation(options.env ?? process.env))
+      return reply.code(503).send({ message: "地形服务未开启" });
+    try {
+      const terrain = await loadMountain(point.data);
+      const columns = await loadColumns(point.data).catch(() => []);
+      return { profile: terrain.profile, grid: terrain.grid, bounds: terrain.bounds, columns };
+    } catch {
+      return reply.code(503).send({ message: "地形采样暂不可用" });
+    }
+  });
   app.get("/maps/config", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     return publicMapConfig(await credentials(options), options.env ?? process.env);

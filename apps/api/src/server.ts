@@ -30,6 +30,7 @@ import { registerPaymentRoutes } from "./payment-routes.js";
 import { registerSearchRoutes } from "./search-routes.js";
 import { registerMapRoutes } from "./map-routes.js";
 import { registerPublicSiteRoutes } from "./public-site-routes.js";
+import { registerSupportRoutes } from "./support-routes.js";
 import type { SmtpTransportFactory, VerificationSender } from "./verification-senders.js";
 import { createRuntimeWeatherDataService } from "./weather-provider.js";
 import { isRetiredProviderRoute, isRetiredPublicRoute } from "./public-edition.js";
@@ -88,6 +89,8 @@ type PublicRateLimitDecision =
     };
 
 const publicRateLimitedRoutes = new Set([
+  "POST /support/events",
+  "GET /support/codes",
   "POST /auth/login",
   "POST /auth/login/sms/send-code",
   "POST /auth/login/sms/confirm",
@@ -579,6 +582,7 @@ export function buildApiServer(options: ApiServerOptions = {}) {
   });
   registerMapRoutes(app, { dbClient: options.dbClient, env });
   registerPublicSiteRoutes(app, options.dbClient);
+  registerSupportRoutes(app, { dbClient: options.dbClient, authConfig });
   registerSearchRoutes(app, {
     dbClient: options.dbClient,
     resolveGeoProvider: resolveRuntimeGeoProvider,

@@ -18,9 +18,19 @@ export function PublicHeader() {
   return (
     <header className="pw-header">
       <Link className="pw-brand" href="/">
-        <WeatherGlyph name="sunrise" />
+        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <circle cx="22" cy="13" r="8" fill="currentColor" />
+          <path
+            d="M2 25 13 13l10 11 5-6 6 7M3 30h30M11 25l4-4"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2.4"
+          />
+        </svg>
         <span>
-          {config.name}<small>等一场好光，赴一场山海</small>
+          {config.name}
+          <small>等一场好光，赴一场山海</small>
         </span>
       </Link>
       <nav className="pw-navigation" aria-label="主要导航">

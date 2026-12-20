@@ -1,6 +1,11 @@
 "use client";
+import "../admin/operations.css";
 import { AdminDataContext } from "../admin/components/admin-data-context";
+import { AdminTerrain } from "../admin/components/admin-terrain";
+import { AdminMonitor } from "../admin/components/admin-monitor";
 import { AdminShell } from "../admin/components/admin-shell";
+import { SupportSettingsNav } from "../admin/components/support-settings-nav";
+import { SupportManager } from "../admin/components/support-manager";
 import { AdminDashboardClient } from "../admin/components/admin-dashboard-client";
 import { AdminProvidersClient } from "../admin/components/admin-providers-client";
 import { AdminSettingsClient } from "../admin/components/admin-settings-client";
@@ -10,6 +15,7 @@ import { AdminHostingNote } from "../admin/components/admin-workspace-sections";
 import { previewAdminRequest } from "./preview-data";
 const context = { request: previewAdminRequest, preview: true };
 export const previewSections = {
+  "settings/support": { title: "自愿支持", description: "管理打赏入口、收款码和匿名访问统计。" },
   "": { title: "运行总览", description: "查看数据服务状态，完成网站配置。" },
   "providers/weather": {
     title: "天气数据",
@@ -19,6 +25,8 @@ export const previewSections = {
     title: "高德地图",
     description: "配置地图底图、地点搜索和坐标服务。",
   },
+  terrain: { title: "地形数据", description: "机位诊断" },
+  monitor: { title: "服务监控", description: "服务采样与响应时间" },
   settings: { title: "网站设置", description: "管理网站基本信息和显示偏好。" },
   audit: { title: "操作日志", description: "查看配置变更与后台任务记录。" },
   calibration: { title: "预报校准", description: "记录实际观测，对照预报结果。" },
@@ -33,6 +41,8 @@ export function AdminPreviewClient({
     <AdminDataContext.Provider value={context}>
       <AdminShell {...heading}>
         {section === "" && <AdminDashboardClient />}
+        {section === "terrain" && <AdminTerrain />}
+        {section === "monitor" && <AdminMonitor />}
         {section === "providers/weather" && (
           <>
             <AdminProvidersClient providerType="weather" />
@@ -43,8 +53,15 @@ export function AdminPreviewClient({
             <AdminProvidersClient providerType="geo" />
           </>
         )}
+        {section === "settings/support" && (
+          <>
+            <SupportSettingsNav support />
+            <SupportManager />
+          </>
+        )}
         {section === "settings" && (
           <>
+            <SupportSettingsNav />
             <AdminSettingsClient />
             <AdminHostingNote />
           </>

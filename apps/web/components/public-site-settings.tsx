@@ -22,7 +22,6 @@ export function PublicSiteSettings({ initial, children }: { initial: PublicSiteC
   }, [pathname, refresh]);
   useEffect(() => {
     document.documentElement.lang = config.language;
-    document.title = `${config.name} - 风光摄影出行判断工具`;
-  }, [config.name, config.language]);
+  }, [config.language]);
   return <Context.Provider value={{ config, refresh }}>{children}</Context.Provider>;
 }

@@ -44,7 +44,13 @@ import {
   getSunTimes,
   getTwilightTimes,
 } from "@photo-weather/astro";
-import { buildMockTerrainAnalysis } from "@photo-weather/terrain";
+import {
+  buildMockTerrainAnalysis,
+  buildPointTerrainProfile,
+  buildUnknownHorizonProfile,
+  type TerrainAnalysisInput,
+  type TerrainAnalysisResult,
+} from "@photo-weather/terrain";
 import { clampScore } from "./helpers.js";
 import { applyMountainWeatherAdjustments } from "./weather-decision-metrics.js";
 
@@ -248,6 +254,17 @@ export function buildForecastInputFromWeatherBundle(
   );
 }
 
+function pointOnlyTerrain(input: TerrainAnalysisInput): TerrainAnalysisResult {
+  return {
+    terrainProfile: buildPointTerrainProfile(input),
+    horizonProfile: buildUnknownHorizonProfile(),
+    dataSource: "unknown",
+    dataSourceLabelZh: "区域地形待确认",
+    isMock: false,
+    honestyNoteZh: "缺少区域地形数据，无法判断山脊遮挡。",
+  };
+}
+
 export function buildForecastInputFromNormalizedWeather(
   query: ForecastQueryInput,
   weather: NormalizedForecastInputOptions,
@@ -282,7 +299,7 @@ export function buildForecastInputFromNormalizedWeather(
     collectWeatherFields(weather.hourlyWeather, weather.dailyWeather, "missingFields");
   const terrainAnalysis =
     options.terrainAnalysis ??
-    buildMockTerrainAnalysis({
+    (weather.isMock ? buildMockTerrainAnalysis : pointOnlyTerrain)({
       locationName: query.name,
       coordinate: {
         ...place.coordinates,

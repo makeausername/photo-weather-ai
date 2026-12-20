@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PublicMapConfig } from "../lib/map-config";
-import { createAmap, createOsmMap, type MapEngine } from "./map-engines";
+import { createAmap, createOsmMap, type MapEngine, type Relief } from "./map-engines";
 import type { SelectedLocation } from "./selected-location";
 import { publicApiFetch } from "./api-client";
 import { locationKey } from "./free-weather-data";
@@ -11,11 +11,23 @@ export function CloudSeaMap({
   places,
   selected,
   onSelect,
+  onShowPlaces,
+  scores,
+  relief,
+  scoreLabel,
+  children,
 }: {
+  readonly scores?: ReadonlyMap<string, number>;
+  readonly relief?: Relief;
+  readonly scoreLabel?: string;
+  readonly children?: React.ReactNode;
   readonly places: readonly SelectedLocation[];
   readonly selected: SelectedLocation | null;
+  readonly onShowPlaces?: () => void;
   readonly onSelect: (place: SelectedLocation) => void;
 }) {
+  const score = selected ? scores?.get(locationKey(selected)) : undefined;
+  const [visible, toggle] = useState(true);
   const container = useRef<HTMLDivElement>(null);
   const engine = useRef<MapEngine | null>(null);
   const latest = useRef({ places, selected, onSelect });
@@ -114,11 +126,31 @@ export function CloudSeaMap({
     setGroup([]);
   }, [places, selected]);
 
+  useEffect(() => {
+    if (!loading) engine.current?.decorate({ scores, relief: visible ? relief : undefined });
+  }, [loading, scores, relief, visible, config]);
   return (
     <section className="pw-real-map" aria-label="云海地点地图">
       <div className="pw-map-viewport">
         <div ref={container} className="pw-map-surface" aria-label="可缩放的地理底图" />
-        <div className="pw-map-instructions">点选位置 · 查看预报</div>
+        {relief ? (
+          <button
+            type="button"
+            aria-pressed={visible}
+            className="pw-map-instructions"
+            onClick={() => toggle(!visible)}
+          >
+            {visible ? "隐藏" : "显示"}等高线
+          </button>
+        ) : (
+          <div className="pw-map-instructions">点选位置 · 查看预报</div>
+        )}
+        {selected && scoreLabel && (
+          <div className="field-map-score">
+            <span>{scoreLabel}</span>
+            <b>{score == null ? "—" : Math.round(score)} / 100</b>
+          </div>
+        )}
         <div className="pw-map-tools">
           <button type="button" aria-label="放大地图" onClick={() => engine.current?.zoom(1)}>
             ＋
@@ -145,6 +177,11 @@ export function CloudSeaMap({
         {error && (
           <div className="pw-map-feedback" role="status">
             <span>{error}</span>
+            {onShowPlaces && (
+              <button type="button" onClick={onShowPlaces}>
+                地点列表
+              </button>
+            )}
             <button type="button" onClick={() => setRetry((v) => v + 1)}>
               重试
             </button>
@@ -202,6 +239,7 @@ export function CloudSeaMap({
           ))}
         </div>
       )}
+      {children}
       <div className="pw-basemap-footer">
         <span>
           {!config
@@ -210,7 +248,7 @@ export function CloudSeaMap({
               ? "高德地图 · 地理底图"
               : "OpenStreetMap · 本地预览"}
         </span>
-        <span>底图不代表实时云海范围</span>
+        <span>{visible && relief ? "等高线插值 · Open-Meteo" : "底图不代表实时云海范围"}</span>
       </div>
     </section>
   );

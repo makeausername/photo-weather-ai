@@ -12,9 +12,9 @@ const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:400
 const transientForecastStatuses = new Set([408, 409, 425, 500, 502, 503, 504]);
 const defaultRetryCount = 2;
 const defaultRetryDelayMs = [600, 1200, 2400] as const;
-const defaultSuccessCacheTtlMs = 5 * 60 * 1000;
+export const defaultSuccessCacheTtlMs = 5 * 60 * 1000;
 const defaultStaleCacheTtlMs = 30 * 60 * 1000;
-const forecastCacheVersion = 11 as const;
+const forecastCacheVersion = 13 as const;
 const sessionCachePrefix = `photo_weather_forecast_calculation:v${forecastCacheVersion}:`;
 const maxSessionCachePayloadChars = 2_000_000;
 
@@ -129,15 +129,14 @@ export async function requestForecastCalculation(
 ): Promise<ForecastCalculationResult> {
   throwIfAborted(options.signal);
   const cacheable = isFrontendForecastCacheable(query);
-  const authCacheKey = "free-public";
-  const queryKey = `${stableForecastQueryKey(query)}|auth:${authCacheKey}`;
+  const queryKey = publicCacheKey(query);
   if (cacheable && !options.forceRefresh) {
     const cached = readCachedForecastResult(queryKey, {
       allowStale: false,
       useSessionStorage: options.useSessionStorage ?? true,
     });
     if (cached) {
-      return cached;
+      return cached.result;
     }
   }
 
@@ -218,7 +217,7 @@ export async function requestForecastCalculation(
         useSessionStorage: options.useSessionStorage ?? true,
       });
       if (stale) {
-        return markForecastResultStale(stale);
+        return markForecastResultStale(stale.result);
       }
     }
     throw normalizeForecastClientError(error);
@@ -404,17 +403,28 @@ function isFrontendForecastCacheable(query: ForecastCalculationRequestInput): bo
   return ["general", "cloud_sea", "glow", "astro"].includes(query.target);
 }
 
+function publicCacheKey(query: ForecastCalculationRequestInput) {
+  return `${stableForecastQueryKey(query)}|auth:free-public`;
+}
+
+export function freshForecast(query: ForecastCalculationRequestInput) {
+  return readCachedForecastResult(publicCacheKey(query), {
+    allowStale: false,
+    useSessionStorage: true,
+  });
+}
+
 function readCachedForecastResult(
   queryKey: string,
   options: {
     readonly allowStale: boolean;
     readonly useSessionStorage: boolean;
   },
-): ForecastCalculationResult | null {
+): ForecastCacheRecord | null {
   const now = Date.now();
   const memoryRecord = forecastSuccessCache.get(queryKey);
   if (memoryRecord && isUsableCacheRecord(memoryRecord, queryKey, now, options.allowStale)) {
-    return memoryRecord.result;
+    return memoryRecord;
   }
   if (memoryRecord && memoryRecord.staleExpiresAt <= now) {
     forecastSuccessCache.delete(queryKey);
@@ -427,7 +437,7 @@ function readCachedForecastResult(
   const sessionRecord = readSessionCacheRecord(queryKey);
   if (sessionRecord && isUsableCacheRecord(sessionRecord, queryKey, now, options.allowStale)) {
     forecastSuccessCache.set(queryKey, sessionRecord);
-    return sessionRecord.result;
+    return sessionRecord;
   }
 
   return null;
@@ -537,10 +547,11 @@ function writeSessionCacheRecord(queryKey: string, record: ForecastCacheRecord):
 }
 
 function browserSessionStorage(): Storage | null {
-  if (typeof window === "undefined" || !window.sessionStorage) {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
     return null;
   }
-  return window.sessionStorage;
 }
 
 function sessionCacheKey(queryKey: string): string {

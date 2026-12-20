@@ -6,7 +6,10 @@ const sections = [
   "",
   "providers/weather",
   "providers/geo",
+  "terrain",
+  "monitor",
   "settings",
+  "settings/support",
   "audit",
   "calibration",
 ] as const;

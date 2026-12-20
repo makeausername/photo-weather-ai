@@ -4,7 +4,11 @@ import type { SelectedLocation } from "./selected-location";
 import { groupNearbyPins, locationFromMap, mapPoint } from "./map-locations";
 import { locationKey } from "./free-weather-data";
 
+import { wgs84ToGcj02 } from "@photo-weather/geo";
+export type Relief = { url: string; bounds: [number, number, number, number] };
+export type MapLabels = { scores?: ReadonlyMap<string, number>; relief?: Relief };
 export type MapEngine = {
+  decorate(labels: MapLabels): void;
   update(places: readonly SelectedLocation[], selected: SelectedLocation | null): void;
   focus(): void;
   fit(): void;
@@ -21,10 +25,21 @@ type Events = {
   status(error: string): void;
 };
 
-function pinContent(number: string, active: boolean, title: string) {
+function pinContent(number: string, active: boolean, title: string, score?: number) {
   const el = document.createElement("div");
   el.className = `pw-geo-pin${active ? " is-selected" : ""}`;
   el.textContent = number;
+  if ((active || score != null) && number.indexOf("处") === -1 && number !== "＋") {
+    el.classList.add("named");
+    const label = document.createElement("span");
+    label.textContent = title;
+    el.replaceChildren(label);
+    if (score != null) {
+      const b = document.createElement("b");
+      b.textContent = String(Math.round(score));
+      el.append(b);
+    }
+  }
   el.title = title;
   return el;
 }
@@ -94,6 +109,7 @@ export async function createOsmMap(
               : String(places.indexOf(first) + 1),
             active,
             names,
+            labels.scores?.get(locationKey(first)),
           ),
           iconSize: [44, 44],
           iconAnchor: [22, 22],
@@ -120,9 +136,30 @@ export async function createOsmMap(
     );
   });
   const focus = () => {
-    if (selected) map.setView([selected.latitudeWgs84, selected.longitudeWgs84], 10);
+    if (selected) map.setView([selected.latitudeWgs84, selected.longitudeWgs84], 13);
   };
+  let labels: MapLabels = {},
+    overlay: ReturnType<typeof L.imageOverlay> | undefined;
   return {
+    decorate(next) {
+      if (next.relief !== labels.relief) {
+        overlay?.remove();
+        overlay = undefined;
+        if (next.relief) {
+          const [s, w, n, e] = next.relief.bounds;
+          overlay = L.imageOverlay(
+            next.relief.url,
+            [
+              [s, w],
+              [n, e],
+            ],
+            { interactive: false },
+          ).addTo(map);
+        }
+      }
+      labels = next;
+      draw();
+    },
     update(next, active) {
       places = next;
       selected = active;
@@ -169,6 +206,8 @@ export async function createOsmMap(
 }
 
 type AmapSdk = {
+  ImageLayer?: new (options: object) => unknown;
+  Bounds?: new (sw: number[], ne: number[]) => unknown;
   Map: new (container: HTMLElement, options: object) => any;
   Marker: new (options: object) => any;
   Pixel: new (x: number, y: number) => any;
@@ -259,6 +298,7 @@ export async function createAmap(
         group.members.length > 1 ? `${group.members.length}处` : String(places.indexOf(first) + 1),
         active,
         names,
+        labels.scores?.get(locationKey(first)),
       );
       content.setAttribute("role", "button");
       content.setAttribute("aria-label", `选择${names}`);
@@ -299,9 +339,33 @@ export async function createAmap(
     );
   });
   const focus = () => {
-    if (selected) map.setZoomAndCenter(10, position(selected));
+    if (selected) map.setZoomAndCenter(13, position(selected));
   };
+  let labels: MapLabels = {},
+    overlay: unknown;
   return {
+    decorate(next) {
+      if (next.relief !== labels.relief) {
+        if (overlay) map.remove(overlay);
+        overlay = undefined;
+        if (next.relief && AMap.ImageLayer && AMap.Bounds) {
+          const pair = (latitude: number, longitude: number) => {
+            const p = wgs84ToGcj02({ latitude, longitude, system: "wgs84" });
+            return [p.longitude, p.latitude];
+          };
+          const [s, w, n, e] = next.relief.bounds;
+          overlay = new AMap.ImageLayer({
+            url: next.relief.url,
+            bounds: new AMap.Bounds(pair(s, w), pair(n, e)),
+            zooms: [3, 20],
+            zIndex: 12,
+          });
+          map.add(overlay);
+        }
+      }
+      labels = next;
+      draw();
+    },
     update(next, active) {
       places = next;
       selected = active;

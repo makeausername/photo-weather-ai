@@ -1,3 +1,4 @@
+import { wgs84ToGcj02 } from "@photo-weather/geo";
 import type { ForecastCalculationResult, ProfessionalHourlyDataPoint } from "@photo-weather/shared";
 import { parseRecentSelectedLocation, type SelectedLocation } from "./selected-location";
 import { weatherDateKey } from "../app/forecast/general-weather-data";
@@ -15,8 +16,20 @@ export function parseLocalLibrary(raw: string | null): LocalWeatherLibrary {
             .map((item) => parseRecentSelectedLocation(JSON.stringify(item)))
             .filter((item): item is SelectedLocation =>
               Boolean(
-                item && Math.abs(item.latitudeWgs84) <= 90 && Math.abs(item.longitudeWgs84) <= 180,
+                item &&
+                  item.originalSource !== "mock" &&
+                  Math.abs(item.latitudeWgs84) <= 90 &&
+                  Math.abs(item.longitudeWgs84) <= 180,
               ),
+            )
+            .map((item) =>
+              item.originalSource === "local_preset"
+                ? presetLocations.find((p) => p.id === item.id) ?? item
+                : item.originalSource === "amap" && item.source === "amap"
+                  ? { ...item, coordinateSource: "高德地图" }
+                  : item.originalSource === "open_meteo" && item.elevationSource === "manual"
+                    ? { ...item, elevationSource: "provider_metadata" as const }
+                    : item,
             )
         : [];
     return { recent: valid(value?.recent), favorites: valid(value?.favorites) };
@@ -24,55 +37,48 @@ export function parseLocalLibrary(raw: string | null): LocalWeatherLibrary {
     return { recent: [], favorites: [] };
   }
 }
+// WGS84, OpenStreetMap nodes 12350722903, 793824924 and 4769140425.
+// Resolve elevations from the same coordinates as the forecast.
 export const presetLocations: readonly SelectedLocation[] = [
   {
     name: "老君山金顶",
-    lat: 33.7852,
-    lng: 111.6402,
-    gcjLat: 33.7867,
-    gcjLng: 111.6462,
-    elevation: 2190,
+    lat: 33.72084,
+    lng: 111.64365,
     province: "河南",
     city: "洛阳",
   },
   {
     name: "黄山光明顶",
-    lat: 30.1328,
-    lng: 118.171,
-    gcjLat: 30.1351,
-    gcjLng: 118.1767,
-    elevation: 1860,
+    lat: 30.1347,
+    lng: 118.16401,
     province: "安徽",
     city: "黄山",
   },
   {
     name: "三清山女神峰",
-    lat: 28.9139,
-    lng: 118.0699,
-    gcjLat: 28.9169,
-    gcjLng: 118.0751,
-    elevation: 1600,
+    lat: 28.90862,
+    lng: 118.06611,
     province: "江西",
     city: "上饶",
   },
-].map((item) => ({
-  id: `preset:${item.name}`,
-  name: item.name,
-  displayName: item.name,
-  source: "manual",
-  originalSource: "local_preset",
-  latitudeWgs84: item.lat,
-  longitudeWgs84: item.lng,
-  latitudeGcj02: item.gcjLat,
-  longitudeGcj02: item.gcjLng,
-  elevationMeters: item.elevation,
-  elevationSource: "manual",
-  elevationConfidence: "low",
-  dataStatus: "pending",
-  coordinateSource: "示例坐标，仅供参考",
-  province: item.province,
-  city: item.city,
-}));
+].map((item): SelectedLocation => {
+  const gcj = wgs84ToGcj02({ latitude: item.lat, longitude: item.lng, system: "wgs84" });
+  return {
+    id: `preset:${item.name}`,
+    name: item.name,
+    displayName: item.name,
+    source: "manual",
+    originalSource: "local_preset",
+    latitudeWgs84: item.lat,
+    longitudeWgs84: item.lng,
+    latitudeGcj02: gcj.latitude,
+    longitudeGcj02: gcj.longitude,
+    dataStatus: "pending",
+    coordinateSource: "示例坐标，仅供参考",
+    province: item.province,
+    city: item.city,
+  };
+});
 export function locationKey(location: SelectedLocation) {
   return `${location.latitudeWgs84.toFixed(5)},${location.longitudeWgs84.toFixed(5)}`;
 }
@@ -160,7 +166,9 @@ export function scoreAvailable(result: ForecastCalculationResult) {
   return (
     !result.isMock &&
     result.weatherDataMode === "real" &&
-    result.weatherEvidenceStatus !== "insufficient"
+    result.weatherEvidenceStatus !== "insufficient" &&
+    result.weatherEvidenceStatus !== "stale" &&
+    result.weatherDataFreshness !== "stale"
   );
 }
 

@@ -1,0 +1,785 @@
+/* Common instrument layout, scoped to the three forecast views. */
+.photo-app:has(.view-weather.has-place) {
+  --pw-bg: #f3f8fc;
+  --pw-paper: #f7fbfe;
+  --pw-ink: #0b2843;
+  --pw-muted: #3f5d76;
+  --pw-orange: #056594;
+  --pw-darkorange: #005989;
+  --pw-line: #cfdfeb;
+  --tint: #e2f0f9;
+}
+.photo-app:has(.view-map.has-place) {
+  --pw-bg: #f5f6ec;
+  --pw-paper: #faf9ef;
+  --pw-ink: #0a352f;
+  --pw-muted: #43625d;
+  --pw-orange: #006452;
+  --pw-darkorange: #005341;
+  --pw-line: #d3dfd6;
+  --tint: #e9efe2;
+}
+.photo-app:has(.view-stars.has-place) {
+  --pw-bg: #091527;
+  --pw-paper: #0e1b30;
+  --pw-card: #13233b;
+  --pw-ink: #f1f7ff;
+  --pw-muted: #b4c7dd;
+  --pw-orange: #ffc274;
+  --pw-darkorange: #ffc274;
+  --pw-line: #2a405a;
+  --tint: #203551;
+  --pw-shadow: none;
+}
+.photo-app:has(:is(.view-weather, .view-stars, .view-map).has-place) {
+  background: var(--pw-bg);
+  color: var(--pw-ink);
+}
+.photo-app:has(:is(.view-weather, .view-stars, .view-map).has-place)
+  :is(
+    .pw-header,
+    .pw-navigation,
+    .pw-footer,
+    .pw-date-tabs,
+    .pw-date-tabs button,
+    .pw-map-layers,
+    .pw-map-panel-tabs button
+  ) {
+  background: var(--pw-paper);
+  color: var(--pw-muted);
+  border-color: var(--pw-line);
+}
+.photo-app:has(:is(.view-weather, .view-stars, .view-map).has-place)
+  :is(
+    .pw-navigation a[aria-current],
+    .pw-map-options button[aria-pressed="true"],
+    .pw-date-tabs button[aria-pressed="true"]
+  ) {
+  background: var(--tint);
+  color: var(--pw-darkorange);
+  font-weight: 700;
+}
+.photo-app
+  :is(.view-weather, .view-stars, .view-map).has-place
+  :is(.pw-location-toggle, .pw-location-toggle strong, .ridge-position select, .pw-pageheading h1) {
+  color: var(--pw-ink);
+}
+.photo-app
+  .view-stars.has-place
+  :is(
+    .pw-location-toggle small,
+    .pw-favorite[aria-pressed="true"],
+    .pw-datastatus strong,
+    .pw-datastatus p,
+    .pw-overline
+  ) {
+  color: var(--pw-orange);
+}
+.photo-app .view-stars.has-place :is(.pw-datastatus, .ridge-position p) {
+  color: var(--pw-muted);
+}
+.photo-app .view-stars.has-place :is(.pw-query, .pw-error, .pw-professional) {
+  --pw-paper: #fffaf4;
+  --pw-line: #e5deda;
+  --pw-ink: #182c47;
+  --pw-muted: #425674;
+  --pw-card: #fff;
+  --pw-darkorange: #8e4115;
+  --pw-orange: #984717;
+  background: white;
+  color: var(--pw-ink);
+}
+.photo-app .view-stars.has-place .ridge-position select {
+  color-scheme: dark;
+}
+.weather-field,
+.mountain-profile,
+.night-graph {
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  color: var(--pw-ink);
+  background: var(--pw-paper);
+}
+.weather-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--pw-line);
+}
+.weather-scene {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.field-hero {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-content: space-between;
+  min-height: 255px;
+  flex: 1;
+  background: #163e63;
+  color: #fff;
+  padding: clamp(14px, 2vw, 28px);
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 8px #061829;
+}
+.field-hero::before,
+.field-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+.field-hero::before {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(90deg, #06274885, transparent 48%),
+    linear-gradient(0deg, #031424d6, transparent 40%);
+}
+.field-hero strong,
+.field-hero b {
+  display: block;
+  font-weight: 700;
+  line-height: 1.18;
+}
+.field-hero strong {
+  font-size: clamp(44px, 5vw, 68px);
+  letter-spacing: -0.04em;
+  margin-bottom: 4px;
+}
+.field-hero b {
+  font-size: clamp(17px, 2.1vw, 24px);
+  margin-top: 4px;
+}
+.field-hero > div:last-child {
+  text-align: right;
+}
+.photo-app .field-hero button,
+.photo-app .view-map button.pw-map-instructions {
+  align-self: start;
+  justify-self: end;
+  background: #0b2543db;
+  color: white;
+  border-radius: 28px;
+  padding: 0 15px;
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.field-rail {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 11px 22px 11px 16px;
+  background: var(--tint);
+}
+.photo-app .field-rail button {
+  background: var(--pw-orange);
+  color: #fff;
+  border-radius: 50%;
+  height: 44px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.field-rail button svg {
+  width: 20px;
+  height: 20px;
+}
+.field-rail button:disabled {
+  opacity: 0.5;
+}
+.field-scale {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.field-ruler {
+  position: relative;
+  height: 27px;
+  background:
+    repeating-linear-gradient(90deg, #52728b75 0 2px, transparent 2px 4px) bottom/100% 12px
+      no-repeat,
+    repeating-linear-gradient(90deg, #52728b75 0 2px, transparent 2px 6.25%) bottom/100% 22px
+      no-repeat;
+}
+.field-ruler i,
+.night-window {
+  position: absolute;
+  inset-block: 0;
+  background: var(--pw-orange);
+  opacity: 0.17;
+  pointer-events: none;
+}
+.field-ruler b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--pw-ink);
+}
+.field-ruler b::after,
+.field-curve i,
+.mountain-plot b::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  background: var(--pw-orange);
+  border: 2px solid var(--pw-ink);
+  border-radius: 50%;
+}
+.field-stamps {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px -9px 0;
+  font-size: 11px;
+  color: var(--pw-muted);
+}
+.field-scale input,
+.field-axis input,
+#zg-sky .night-graph input {
+  position: absolute;
+  inset: 0 -8px;
+  width: calc(100% + 16px);
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+:is(.field-scale, .field-axis):focus-within {
+  outline: 2px solid var(--pw-orange);
+  outline-offset: 4px;
+}
+.field-block {
+  padding: clamp(15px, 2vw, 28px);
+  min-width: 0;
+  align-self: center;
+}
+.field-title {
+  display: flex;
+  gap: 5px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--pw-muted);
+}
+.photo-app .field-title h2,
+#zg-sky .field-title h2 {
+  font-size: 17px;
+  color: var(--pw-ink);
+  font-weight: 700;
+  margin: 0;
+}
+.field-headline {
+  display: block;
+  color: var(--pw-orange);
+  font-size: clamp(23px, 6.85vw, 31px);
+  letter-spacing: -0.03em;
+  line-height: 1.4;
+  margin: 4px 0 9px;
+}
+.field-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  border-block: 1px solid var(--pw-line);
+  padding-block: 12px;
+  margin: 12px 0 0;
+}
+.field-facts dt,
+.field-block small,
+.mountain-caption {
+  font-size: 12px;
+  color: var(--pw-muted);
+}
+.field-facts dd {
+  margin: 0;
+  font-size: clamp(16px, 1.65vw, 21px);
+  font-weight: 700;
+  line-height: 1.45;
+}
+.field-block .field-note,
+.mountain-profile details {
+  font-size: 13px;
+  color: var(--pw-muted);
+  line-height: 1.65;
+  margin: 11px 0 4px;
+}
+.field-block small {
+  display: block;
+  line-height: 1.6;
+}
+.field-plot {
+  display: grid;
+  grid-template-columns: 43px minmax(0, 1fr);
+  position: relative;
+  gap: 4px 2px;
+  align-items: center;
+  padding: 0 10px 22px 0;
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--pw-muted);
+}
+.field-plot b {
+  display: block;
+  font-size: 14px;
+  color: var(--pw-orange);
+}
+.field-plot b:first-child,
+.weather-plot .field-curve {
+  color: #bd501b;
+}
+.field-curve {
+  position: relative;
+  height: 62px;
+}
+.field-curve i {
+  background: currentColor;
+  border-color: var(--pw-paper);
+  z-index: 1;
+  pointer-events: none;
+}
+.field-curve svg,
+#zg-sky .field-curve svg,
+.mountain-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: none;
+}
+.field-band {
+  display: contents;
+}
+.field-band > div,
+.field-bars {
+  display: flex;
+  align-items: end;
+  height: 17px;
+  gap: 1px;
+}
+.field-band i,
+.field-bars i {
+  height: 100%;
+  flex: 1;
+  min-height: 1px;
+  background: #2774a8;
+}
+.field-bars {
+  height: 43px;
+  gap: 3px;
+}
+.field-bars i {
+  background: #60b2da;
+}
+.field-plot i.gap {
+  background: repeating-linear-gradient(135deg, #879ca766 0 1px, transparent 1px 4px);
+}
+.field-axis {
+  position: absolute;
+  inset: 0 10px 22px 45px;
+  background: repeating-linear-gradient(90deg, #7396b22b 0 1px, transparent 1px 25%);
+}
+.field-axis > i:not(.night-window) {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed currentColor;
+}
+.field-axis span {
+  position: absolute;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.photo-app .view-stars #zg-sky:not(.red) {
+  --paper: var(--pw-paper);
+  --ink: var(--pw-ink);
+  --cream: #0a1628;
+  --line: var(--pw-line);
+  --sub: var(--pw-muted);
+  --sun: var(--pw-orange);
+  --orange: var(--pw-orange);
+  --active: var(--tint);
+  color-scheme: dark;
+}
+.photo-app .view-stars #zg-sky.red {
+  --pw-ink: var(--ink);
+  --pw-paper: var(--paper);
+  --pw-orange: var(--sun);
+  --pw-muted: var(--sub);
+  --pw-line: var(--line);
+}
+#zg-sky .night-plot .field-curve {
+  color: var(--orange);
+  height: 50px;
+}
+#zg-sky .night-plot .field-bars {
+  height: 22px;
+  border-bottom: 1px solid var(--line);
+}
+#zg-sky .moon-bars i {
+  background: #a799dd;
+}
+#zg-sky.red .field-bars i {
+  background: var(--sun);
+}
+#zg-sky .stage .instruments button {
+  min-height: 44px;
+  min-width: 44px;
+}
+#zg-sky .night-window {
+  bottom: 18px;
+}
+#zg-sky .night-plot .night-window {
+  bottom: 0;
+}
+@media (min-width: 940px) {
+  .photo-app .view-stars #zg-sky:not(:has(.tall)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(365px, 1fr);
+  }
+  #zg-sky :is(.bar, .note, .tools) {
+    grid-column: 1/-1;
+  }
+  #zg-sky:not(:has(.tall)) .night-graph {
+    grid-column: 2;
+    grid-row: 2/4;
+  }
+  .photo-app #zg-sky .stage:not(.tall) {
+    height: clamp(360px, 32vw, 510px);
+  }
+  .photo-app #zg-sky .read .desktop,
+  .photo-app #zg-sky .instruments .desktop {
+    display: none;
+  }
+}
+.photo-app .view-map button.pw-map-instructions {
+  background: #fffef3;
+  color: var(--pw-darkorange);
+}
+.photo-app .pw-geo-pin.named {
+  position: relative;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 142px;
+  border-radius: 12px;
+  background: #084639;
+  font-size: 14px;
+  padding: 0 9px;
+  height: 39px;
+  gap: 5px;
+  border-width: 2px;
+}
+.pw-geo-pin.named span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-geo-pin.named b {
+  color: #ffd36e;
+  font-size: 16px;
+}
+.pw-geo-pin.named::after {
+  content: "";
+  position: absolute;
+  bottom: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 2px solid white;
+  background: #fb922b;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+}
+.field-map-score {
+  position: absolute;
+  bottom: 21px;
+  left: 12px;
+  z-index: 1;
+  padding: 7px 13px;
+  background: #082729df;
+  color: white;
+  border-radius: 10px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.field-map-score b {
+  display: block;
+  font-size: 19px;
+}
+.mountain-plot {
+  position: relative;
+  height: 115px;
+  margin-top: 6px;
+}
+.mountain-plot b {
+  position: absolute;
+  left: 50%;
+  transform: translateY(-100%);
+  font-size: 13px;
+  color: #093a31;
+  background: #fffef0cc;
+  padding: 2px 9px;
+  border-radius: 6px;
+}
+.mountain-plot b::before {
+  background: #f0781b;
+  border-color: white;
+  left: 0;
+  top: 100%;
+}
+.mountain-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px;
+  margin-top: 5px;
+}
+.mountain-profile summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--pw-darkorange);
+}
+.mountain-profile summary:after {
+  content: "⌄";
+  margin-left: 6px;
+}
+.photo-app .view-map.has-place .pw-map-viewport {
+  min-height: 310px;
+  flex: none;
+  height: clamp(310px, 37svh, 460px);
+}
+.photo-app .view-map .pw-map-layout {
+  align-items: start;
+}
+@media (min-width: 1050px) {
+  .photo-app .view-map .pw-live-map-layout {
+    display: grid;
+    grid-template-columns: minmax(180px, 0.65fr) minmax(420px, 1.55fr) minmax(225px, 0.87fr);
+  }
+}
+@media (max-width: 939px) {
+  .weather-field {
+    display: block;
+  }
+  .field-hero {
+    min-height: clamp(216px, 52vw, 340px);
+  }
+}
+@media (max-width: 850px) {
+  .photo-app .view-map .pw-map-layout {
+    align-items: stretch;
+  }
+  .photo-app .view-map .pw-map-options {
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .photo-app .view-map .pw-map-options button {
+    font-size: 13px;
+    padding: 4px 8px;
+  }
+  .photo-app .view-map .pw-map-layers > span {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .photo-app :is(.view-weather, .view-map, .view-stars).has-data .pw-pageheading h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .photo-app
+    :is(.view-weather, .view-map, .view-stars).has-data
+    :is(.pw-date-tabs, .pw-locationbar) {
+    margin-block: 0;
+  }
+  .photo-app .view-stars.has-data #zg-sky,
+  .photo-app .weather-field,
+  .photo-app .view-map .pw-real-map {
+    width: calc(100% + 2 * var(--edge));
+    margin-inline: calc(-1 * var(--edge));
+    border-inline: 0;
+    border-radius: 0;
+    margin-top: 0;
+  }
+  .photo-app .view-stars #zg-sky .bar {
+    padding: 2px 14px;
+  }
+  .photo-app #zg-sky .bar .help {
+    display: none;
+  }
+  .photo-app #zg-sky .stage:not(.tall) {
+    height: clamp(277px, 36svh, 354px);
+  }
+  .photo-app #zg-sky .loc {
+    max-width: calc(100% - 184px);
+  }
+  .photo-app #zg-sky .loc small {
+    display: none;
+  }
+  .photo-app #zg-sky .stage .instruments {
+    gap: 4px;
+  }
+  .photo-app #zg-sky .stage .instruments button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .photo-app .view-map.has-place .pw-map-viewport {
+    height: clamp(267px, 34svh, 350px);
+    min-height: 267px;
+  }
+  .photo-app .view-map .pw-map-options {
+    margin-bottom: 4px;
+  }
+  .photo-app .view-map .pw-map-options button {
+    padding-inline: 6px;
+  }
+  .field-hero b {
+    font-size: 17px;
+  }
+  .field-facts dd {
+    font-size: 18px;
+  }
+  .field-block {
+    padding: 15px 16px;
+  }
+  .field-stamps,
+  .field-axis span {
+    font-size: 10px;
+  }
+  .field-hero {
+    padding: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .field-facts dd {
+    font-size: 15px;
+  }
+  .field-title h2,
+  .photo-app .field-title h2 {
+    font-size: 15px;
+  }
+  .field-title span,
+  .mountain-caption {
+    font-size: 11px;
+  }
+  .field-rail {
+    gap: 12px;
+  }
+  .photo-app .view-map .pw-map-options button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+}
+.photo-app .view-stars.has-place .pw-star-summary {
+  background: linear-gradient(135deg, #1a3050, #13233b);
+}
+.photo-app .view-stars.has-place :is(.pw-stargap svg, .pw-star-summary h3) {
+  color: var(--pw-orange);
+}
+.photo-app .view-stars.has-place :is(td, .pw-pairline) {
+  border-color: var(--pw-line);
+}
+.photo-app .view-stars.has-place .pw-report-actions .pw-softbutton {
+  background: var(--pw-card);
+  border-color: var(--pw-line);
+  color: var(--pw-ink);
+}
+.photo-app .view-stars.has-place .pw-query .pw-location-toggle {
+  color: var(--pw-ink);
+}
+.photo-app .view-weather.has-place :is(.pw-panel, .pw-weather-current) {
+  background: var(--pw-paper);
+  border-color: var(--pw-line);
+}
+.photo-app .view-map .pw-place-list .pw-place[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--pw-orange);
+}
+.photo-app .view-map .pw-place-list .pw-place :is(strong, svg),
+.photo-app .view-map .pw-overline {
+  color: var(--pw-darkorange);
+}
+.photo-app .view-map .pw-map-options button {
+  white-space: nowrap;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.photo-app .view-map .pw-map-options .pw-map-layers button:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--pw-muted);
+}
+.photo-app .view-map .pw-map-instructions {
+  left: 12px;
+  right: auto;
+}
+.photo-app .view-map .pw-geo-pin.named:not(.is-selected) {
+  background: #fffef2;
+  color: #104434;
+}
+.photo-app .view-map .pw-geo-pin.named:not(.is-selected) b {
+  color: #02604f;
+}
+.photo-app .view-stars #zg-sky .night-graph .field-axis span:first-of-type {
+  transform: translateX(-28%);
+}
+.photo-app .view-stars #zg-sky .night-graph .field-axis span:last-of-type {
+  transform: translateX(-70%);
+}
+.photo-app .view-stars #zg-sky .night-graph .field-axis {
+  right: 15px;
+}
+.photo-app .view-stars #zg-sky .night-graph .field-plot {
+  padding-right: 15px;
+}
+.photo-app .view-stars #zg-sky .night-graph .field-bars {
+  gap: 2px;
+}
+.photo-app .view-stars #zg-sky:not(.red) #zg-play {
+  background: #ffc274;
+  color: #0b1e37;
+}
+.photo-app .view-stars #zg-sky:not(.red) #zg-play svg {
+  fill: currentColor;
+}
+@media (max-width: 720px) {
+  .photo-app:has(:is(.view-map, .view-weather, .view-stars).has-place)
+    .pw-navigation
+    a[aria-current] {
+    background: transparent;
+    box-shadow: inset 0 2px var(--pw-orange);
+  }
+  .photo-app .view-map .pw-map-options .pw-map-layers {
+    gap: 3px;
+    padding: 0;
+  }
+  .photo-app .view-map .pw-map-options .pw-map-panel-tabs {
+    gap: 3px;
+  }
+}
+@media (max-width: 380px) {
+  .photo-app .view-map .pw-map-options .pw-map-panel-tabs button {
+    padding-inline: 5px;
+  }
+}

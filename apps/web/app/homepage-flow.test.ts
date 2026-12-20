@@ -847,8 +847,8 @@ describe("homepage forecast flow", () => {
       coordinateSource: "browser_geolocation",
       latitudeWgs84: 31.2304,
       longitudeWgs84: 121.4737,
-      latitudeGcj02: 31.2304,
-      longitudeGcj02: 121.4737,
+      latitudeGcj02: expect.closeTo(31.228458,5),
+      longitudeGcj02: expect.closeTo(121.478223,5),
       elevationMeters: null,
       elevationSource: "unknown",
       elevationConfidence: "low",
@@ -858,6 +858,8 @@ describe("homepage forecast flow", () => {
     expect(payload.photoSpotId).toBeUndefined();
     expect(payload.locationId).toBeUndefined();
     expect(url.searchParams.get("coordinateSource")).toBe("browser_geolocation");
+    expect(Number(url.searchParams.get("latGcj02"))).toBe(payload.latitudeGcj02);
+    expect(Number(url.searchParams.get("lngGcj02"))).toBe(payload.longitudeGcj02);
   });
 
   it("collapses search results after selecting a search result", () => {

@@ -147,31 +147,21 @@ export const terrainProfileSeeds: readonly TerrainProfileSeed[] = [
 export function resolveSeedTerrainProfile(
   input: Pick<TerrainAnalysisInput, "coordinate" | "locationName">,
 ): TerrainProfileSeed | undefined {
-  const normalizedName = input.locationName?.trim() ?? "";
-  if (normalizedName.length > 0) {
-    const byName = terrainProfileSeeds.find((seed) =>
-      seed.names.some((name) => normalizedName.includes(name) || name.includes(normalizedName)),
-    );
-    if (byName) {
-      return byName;
-    }
-  }
-
+  // Fixtures are only available to the explicit mock provider.
   return terrainProfileSeeds.find(
     (seed) =>
-      Math.abs(seed.latitudeWgs84 - input.coordinate.latitude) <= 0.08 &&
-      Math.abs(seed.longitudeWgs84 - input.coordinate.longitude) <= 0.08,
+      seed.latitudeWgs84 === input.coordinate.latitude &&
+      seed.longitudeWgs84 === input.coordinate.longitude,
   );
 }
 
 export function buildSpotTerrainProfile(input: TerrainAnalysisInput): SpotTerrainProfile {
-  if (input.terrainProfile) {
+  if (
+    input.terrainProfile &&
+    input.terrainProfile.latitudeWgs84 === input.coordinate.latitude &&
+    input.terrainProfile.longitudeWgs84 === input.coordinate.longitude
+  ) {
     return input.terrainProfile;
-  }
-
-  const seed = resolveSeedTerrainProfile(input);
-  if (seed && terrainSeedMatchesElevation(seed, input.elevationMeters)) {
-    return pickSpotTerrainProfile(seed);
   }
 
   const manualElevation = finiteElevation(input.elevationMeters);
@@ -239,13 +229,15 @@ export function terrainCoordinateFromProfile(profile: SpotTerrainProfile): Terra
   };
 }
 
-export function terrainProfileDefaults(input: {
-  readonly terrainType?: TerrainType;
-  readonly exposureType?: ExposureType;
-  readonly viewingDirection?: TerrainViewingDirection;
-  readonly elevationSource?: ElevationSource;
-  readonly elevationConfidence?: ElevationConfidence;
-} = {}): Pick<
+export function terrainProfileDefaults(
+  input: {
+    readonly terrainType?: TerrainType;
+    readonly exposureType?: ExposureType;
+    readonly viewingDirection?: TerrainViewingDirection;
+    readonly elevationSource?: ElevationSource;
+    readonly elevationConfidence?: ElevationConfidence;
+  } = {},
+): Pick<
   SpotTerrainProfile,
   "terrainType" | "exposureType" | "viewingDirection" | "elevationSource" | "elevationConfidence"
 > {
@@ -259,7 +251,9 @@ export function terrainProfileDefaults(input: {
 }
 
 function finiteElevation(value: number | null | undefined): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
+  return typeof value === "number" && Number.isFinite(value) && value >= -500 && value <= 9000
+    ? Math.round(value)
+    : null;
 }
 
 function finiteCoordinate(value: number | undefined): number | undefined {

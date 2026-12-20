@@ -1,3 +1,4 @@
+import { wgs84ToGcj02 } from "@photo-weather/geo";
 import type {
   ElevationConfidence,
   ElevationSource,
@@ -203,7 +204,12 @@ export function selectedLocationFromSearchResult(result: SearchResultLike): Sele
   const source = normalizeSelectedLocationSource(result);
   const area = [result.province, result.city, result.district].filter(Boolean).join(" / ");
   const hasTrustedSearchElevation =
-    source !== "amap" && typeof result.elevation === "number" && Number.isFinite(result.elevation);
+    source !== "amap" &&
+    result.source !== "mock" &&
+    typeof result.elevation === "number" &&
+    Number.isFinite(result.elevation) &&
+    result.elevation >= -500 &&
+    result.elevation <= 9000;
 
   return {
     id: result.id,
@@ -217,7 +223,7 @@ export function selectedLocationFromSearchResult(result: SearchResultLike): Sele
     longitudeGcj02: result.longitudeGcj02,
     elevationMeters: hasTrustedSearchElevation ? result.elevation : null,
     elevationSource: hasTrustedSearchElevation
-      ? result.elevationSource ?? selectedLocationElevationSource()
+      ? result.elevationSource ?? (result.source === "open_meteo" ? "provider_metadata" : "manual")
       : "unknown",
     elevationConfidence: hasTrustedSearchElevation
       ? result.elevationConfidence ?? selectedLocationElevationConfidence(source, result.isVerified)
@@ -228,7 +234,11 @@ export function selectedLocationFromSearchResult(result: SearchResultLike): Sele
     scenicArea: result.address ?? (area || undefined),
     dataStatus: result.isVerified ? "verified" : "pending",
     coordinateSource:
-      result.source === "open_meteo" ? "Open-Meteo 地点坐标" : coordinateSourceLabel(source),
+      result.source === "open_meteo"
+        ? "Open-Meteo 地点坐标"
+        : result.source === "mock"
+          ? "示例地点"
+          : coordinateSourceLabel(source),
     locationId: result.matchedLocationId,
     photoSpotId: result.matchedPhotoSpotId,
   };
@@ -272,19 +282,39 @@ export function selectedLocationFromBrowserGeolocation(
   };
 }
 
+function gcjPair(location: SelectedLocation) {
+  const { latitudeGcj02: latitude, longitudeGcj02: longitude } = location;
+  if (
+    latitude != null &&
+    longitude != null &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180 &&
+    (latitude !== location.latitudeWgs84 || longitude !== location.longitudeWgs84)
+  )
+    return { latitude, longitude };
+  return wgs84ToGcj02({
+    latitude: location.latitudeWgs84,
+    longitude: location.longitudeWgs84,
+    system: "wgs84",
+  });
+}
+
 export function buildForecastUrlFromSelectedLocation(
   location: SelectedLocation,
   horizon: ForecastHorizon,
   target: ForecastTarget,
   options: { readonly timezone?: string } = {},
 ): string {
+  const gcj = gcjPair(location);
   const params = new URLSearchParams({
     name: location.name,
     source: location.source,
-    lat: String(location.latitudeGcj02 ?? location.latitudeWgs84),
-    lng: String(location.longitudeGcj02 ?? location.longitudeWgs84),
-    latGcj02: String(location.latitudeGcj02 ?? location.latitudeWgs84),
-    lngGcj02: String(location.longitudeGcj02 ?? location.longitudeWgs84),
+    lat: String(gcj.latitude),
+    lng: String(gcj.longitude),
+    latGcj02: String(gcj.latitude),
+    lngGcj02: String(gcj.longitude),
     latWgs84: String(location.latitudeWgs84),
     lngWgs84: String(location.longitudeWgs84),
     latitudeWgs84: String(location.latitudeWgs84),
@@ -326,12 +356,13 @@ export function buildForecastRequestPayload(
   options: { readonly timezone?: string } = {},
 ) {
   const timezone = options.timezone ?? resolveBrowserTimezone();
+  const gcj = gcjPair(location);
 
   return {
     name: location.name,
     source: location.source,
-    latitudeGcj02: location.latitudeGcj02 ?? location.latitudeWgs84,
-    longitudeGcj02: location.longitudeGcj02 ?? location.longitudeWgs84,
+    latitudeGcj02: gcj.latitude,
+    longitudeGcj02: gcj.longitude,
     latitudeWgs84: location.latitudeWgs84,
     longitudeWgs84: location.longitudeWgs84,
     coordinateSource: location.source,
@@ -375,10 +406,6 @@ function coordinateSourceLabel(source: SelectedLocationSource): string {
     return "本地地点";
   }
   return "手动/本地地点";
-}
-
-function selectedLocationElevationSource(): ElevationSource {
-  return "manual";
 }
 
 function selectedLocationElevationConfidence(

@@ -494,7 +494,7 @@ export function normalizeOpenMeteoIconCloudLayers(
 ): readonly NormalizedHourlyWeather[] {
   const root = asRecord(input);
   const hourly = asRecord(root.hourly);
-  const timeValues = getArray(hourly, "time");
+  const timeValues = iconForecastTimes(hourly);
   const offsetSeconds = toNumber(root.utc_offset_seconds) ?? 8 * 60 * 60;
   const providerElevationMeters = toNumber(root.elevation) ?? undefined;
 
@@ -796,11 +796,21 @@ function parseJsonBody(text: string, latencyMs: number): Record<string, unknown>
   }
 }
 
+// ICON can pad a longer forecast with nulls beyond its last model hour.
+// Only trim the empty suffix. Never shift timestamps or fill a gap in the series.
+function iconForecastTimes(hourly: Record<string, unknown>) {
+  const times = getArray(hourly, "time");
+  const required = ["temperature_2m", "relative_humidity_2m", "cloud_cover", "wind_speed_10m"];
+  let end = times.length;
+  while (end > 0 && required.every((field) => at(hourly, field, end - 1) === null)) end--;
+  return times.slice(0, end);
+}
+
 function returnedHoursFromBody(input: unknown): number {
   try {
     const root = asRecord(input);
     const hourly = asRecord(root.hourly);
-    return getArray(hourly, "time").length;
+    return iconForecastTimes(hourly).length;
   } catch {
     return 0;
   }

@@ -67,6 +67,19 @@ describe("admin config routes", () => {
     vi.unstubAllGlobals();
   });
 
+  it("protects operational data and counts completed requests without coordinates", async () => {
+    const { client } = await createFakeDatabaseClient();
+    app = buildApiServer({ dbClient: client, authConfig: testAuthConfig, logger: false });
+    expect((await app.inject("/admin/operations")).statusCode).toBe(401);
+    await app.inject({method:"POST",url:"/maps/profile",payload:{latitude:900,longitude:102.12345}});
+    const res = await app.inject({method:"GET",url:"/admin/operations",headers:adminAuthorizationHeader()});
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["cache-control"]).toContain("no-store");
+    expect(res.json().services.terrain).toMatchObject([{requests:1,failures:1,lastStatus:400}]);
+    expect(res.body).not.toContain("102.12345");
+    expect(res.json().resources.memory.total).toBeGreaterThan(0);
+  });
+
   it("rejects unauthenticated admin API requests", async () => {
     const { client } = await createFakeDatabaseClient();
     app = buildApiServer({ dbClient: client, authConfig: testAuthConfig, logger: false });

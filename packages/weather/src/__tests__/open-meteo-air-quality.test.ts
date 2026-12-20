@@ -15,6 +15,22 @@ const coordinates = {
 } as const;
 
 describe("Open-Meteo air-quality aerosol normalization", () => {
+  it("caps the padded seven-day request without losing near-term aerosol data", () => {
+    const url = new URL(
+      buildOpenMeteoAirQualityUrl(
+        {
+          endpoint: "https://air-quality-api.open-meteo.com/v1",
+          timezone: "Asia/Shanghai",
+          timeoutMs: 1000,
+          retryCount: 0,
+        },
+        { coordinates, forecastHours: 174 },
+      ),
+    );
+    expect(url.searchParams.get("forecast_hours")).toBe("168");
+    expect(url.searchParams.get("forecast_days")).toBe("7");
+  });
+
   it("requests real aerosol and particulate fields without provider-side defaults", () => {
     const url = new URL(
       buildOpenMeteoAirQualityUrl(
@@ -136,20 +152,21 @@ describe("Open-Meteo air-quality aerosol normalization", () => {
   });
 
   it("deduplicates concurrent requests for the same coordinates, timezone, and hours", async () => {
-    const fetcher = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          utc_offset_seconds: 28800,
-          hourly: {
-            time: ["2026-05-20T08:00"],
-            pm10: [30],
-            pm2_5: [16],
-            aerosol_optical_depth: [0.12],
-            dust: [8],
-          },
-        }),
-        { status: 200 },
-      ),
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            utc_offset_seconds: 28800,
+            hourly: {
+              time: ["2026-05-20T08:00"],
+              pm10: [30],
+              pm2_5: [16],
+              aerosol_optical_depth: [0.12],
+              dust: [8],
+            },
+          }),
+          { status: 200 },
+        ),
     ) as unknown as typeof fetch;
     const client = new OpenMeteoAirQualityClient({ retryCount: 0, fetcher });
 
