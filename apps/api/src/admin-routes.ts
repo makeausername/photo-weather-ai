@@ -58,6 +58,7 @@ import { MockTerrainProvider, type TerrainProvider } from "@photo-weather/terrai
 import { z } from "zod";
 import type { AuthConfig } from "./auth-routes.js";
 import { requirePermission } from "./auth-routes.js";
+import { registerOperations } from "./admin-operations.js";
 import { requireAnyAdminPermission } from "./admin-permissions.js";
 import { createRealAmapProvider, readRuntimeAmapConfig } from "./geo-provider.js";
 import {
@@ -732,6 +733,7 @@ export function registerAdminRoutes(app: FastifyInstance, options: AdminRoutesOp
   const historicalWeatherProvider =
     options.historicalWeatherProvider ?? new OpenMeteoHistoricalWeatherProvider();
   const calibrationTerrainProvider = options.terrainProvider ?? new MockTerrainProvider();
+  registerOperations(app, options);
 
   app.get("/admin", async (request, reply) => {
     const auth = await requirePermission(request, reply, client, authConfig, "admin.manage");

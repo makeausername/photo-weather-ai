@@ -1,7 +1,9 @@
 "use client";
+import { SupportEntry } from "./voluntary-support";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ForecastCalculationResult,
   ForecastHorizon,
@@ -9,7 +11,11 @@ import type {
   ForecastTarget,
   ProfessionalHourlyDataPoint,
 } from "@photo-weather/shared";
-import { requestForecastCalculation } from "../app/forecast/forecast-request-client";
+import {
+  requestForecastCalculation,
+  freshForecast,
+  defaultSuccessCacheTtlMs,
+} from "../app/forecast/forecast-request-client";
 import { weatherDateKey, summarizeWeatherHours } from "../app/forecast/general-weather-data";
 import { HourlyWeatherMatrix } from "../app/forecast/hourly-weather-matrix";
 import {
@@ -29,12 +35,13 @@ import {
   selectedLocationFromSearchResult,
   type SelectedLocation,
 } from "./selected-location";
+import { MountainPanel, useMountain } from "./mountain-panel";
+import { WeatherPanel } from "./weather-panel";
 import { CloudSeaMap } from "./cloud-sea-map";
 import { usePublicSiteSettings } from "./public-site-settings";
 import { WeatherGlyph } from "./weather-glyph";
 import {
   addRecent,
-  averageField,
   glowScore,
   nightEvent,
   nightTime,
@@ -52,7 +59,25 @@ import {
   type LocalWeatherLibrary,
 } from "./free-weather-data";
 
+import { GlowPanel, PhaseSwitch } from "./glow-panel";
+import {
+  glowConditions,
+  restoreChoice,
+  selectWindow,
+  type Phase,
+  type ViewChoice,
+} from "./glow-conditions";
+
 export type WeatherView = "sun" | "stars" | "map" | "weather";
+const SkyView = dynamic(() => import("./sky-view/sky-view"), {
+  ssr: false,
+  loading: () => (
+    <p role="status" className="pw-muted-note">
+      正在绘制星图…
+    </p>
+  ),
+});
+const sessionViewKey = "zhuguang-free-view:v1";
 const targets: Record<WeatherView, ForecastTarget> = {
   sun: "glow",
   stars: "astro",
@@ -65,6 +90,16 @@ const headings: Record<WeatherView, [string, string]> = {
   map: ["地图选点，查看当地预报", "云海地图"],
   weather: ["温度、降水与逐小时变化", "天气与拍摄条件"],
 };
+function RangeOptions() {
+  return (
+    <>
+      <option value="24h">24 小时</option>
+      <option value="48h">48 小时</option>
+      <option value="72h">72 小时</option>
+      <option value="7d">7 天</option>
+    </>
+  );
+}
 type SearchPlace = Parameters<typeof selectedLocationFromSearchResult>[0];
 
 export function FreeWeatherWorkbench({
@@ -97,10 +132,140 @@ export function FreeWeatherWorkbench({
     [phase, setPhase] = useState<"sunrise" | "sunset">("sunset"),
     [reload, setReload] = useState(0);
   const [group, setGroup] = useState<HourlyColumnGroup>("common");
+  const [skyHour, setSkyHour] = useState<string>();
+  const [skyJump, setSkyJump] = useState<{ time: string }>();
   const [layer, setLayer] = useState<"cloud" | "sunset">("cloud");
   const [mapPanel, setMapPanel] = useState<"forecast" | "places">("forecast");
   const [notice, setNotice] = useState("");
   const searchRequest = useRef(0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const locationButton = useRef<HTMLButtonElement>(null);
+  const choice = useRef<ViewChoice>({});
+  const [now, setNow] = useState(0);
+  const [automatic, setAutomatic] = useState(true);
+  const refreshAt = useRef(0);
+  const lastReload = useRef(0);
+  const mapArea = useRef<HTMLDivElement>(null);
+  const [showPosition, setShowPosition] = useState(false);
+  const selectedTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const tab = selectedTab.current;
+    if (tab?.parentElement && tab.parentElement.scrollWidth > tab.parentElement.clientWidth) {
+      const track = tab.parentElement;
+      track.scrollLeft =
+        tab.getBoundingClientRect().left -
+        track.getBoundingClientRect().left +
+        track.scrollLeft -
+        (track.clientWidth - tab.offsetWidth) / 2;
+    }
+  }, [date, result]);
+  const shareDocument = useMemo(
+    () =>
+      result
+        ? {
+            ...buildShareDocument(result, buildPhotographyOutlook(result)),
+            siteName: siteSettings.name,
+          }
+        : null,
+    [result, siteSettings.name],
+  );
+  const report = location
+    ? buildForecastUrlFromSelectedLocation(location, horizon, targets[view], {
+        timezone: result?.calendarBasis.timezone ?? siteSettings.timezone,
+      })
+    : "";
+  function setSelection(day: string, p: Phase) {
+    choice.current = { date: day, phase: p, automatic: false };
+    setAutomatic(false);
+    setDate(day);
+    setPhase(p);
+  }
+  function selectDate(day: string) {
+    choice.current = { date: day, automatic: false };
+    setAutomatic(false);
+    setDate(day);
+  }
+  function changeRange(next: ForecastHorizon) {
+    setResult(null);
+    setError("");
+    setHorizon(next);
+  }
+  function openPanel(panel: "places" | "forecast") {
+    setMapPanel(panel);
+    requestAnimationFrame(() => {
+      const target = mapArea.current?.querySelector<HTMLElement>(
+        panel === "places" ? ".pw-place-list" : ".pw-map-detail",
+      );
+      if (target && target.offsetHeight) {
+        target.scrollIntoView({ block: "nearest" });
+        target.focus({ preventScroll: true });
+      }
+    });
+  }
+  function closeSearch() {
+    searchRequest.current++;
+    setSearching(false);
+    setSearchOpen(false);
+    locationButton.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
+  useEffect(() => {
+    if (!result || initialQuery) return;
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      const time = Date.now();
+      if (view === "sun" || view === "map") setNow(time);
+      if (view === "sun" && choice.current.automatic) {
+        const next = selectWindow(result, time);
+        if (next.date && glowConditions(result, next.date, next.phase, time).availability) {
+          setDate(next.date);
+          setPhase(next.phase);
+        }
+      }
+      if (!busy && navigator.onLine !== false && time >= refreshAt.current) {
+        setReload((value) => value + 1);
+      }
+    };
+    const timer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("pageshow", tick);
+    window.addEventListener("online", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("pageshow", tick);
+      window.removeEventListener("online", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, [result, view, busy, initialQuery]);
+  useEffect(() => {
+    if (!loaded || initialQuery || !location) return;
+    const params = new URLSearchParams();
+    params.set("pwRange", horizon);
+    const selectedDate = result ? date : choice.current.date;
+    const selectedPhase = result && view === "sun" ? phase : choice.current.phase;
+    if (selectedDate) params.set("pwDay", selectedDate);
+    if (selectedPhase) params.set("pwPhase", selectedPhase);
+    if (automatic) params.set("pwAuto", "1");
+    if (result && date) {
+      const url = new URL(window.location.href);
+      for (const name of ["pwRange", "pwDay", "pwPhase", "pwAuto"]) {
+        const value = params.get(name);
+        if (value) url.searchParams.set(name, value);
+        else url.searchParams.delete(name);
+      }
+      if (window.location.href !== url.href) window.history.replaceState(null, "", url.href);
+    }
+    try {
+      params.set("place", locationKey(location));
+      sessionStorage.setItem(sessionViewKey, params.toString());
+    } catch {
+      /* URL and recent locations still work without session storage. */
+    }
+  }, [date, horizon, initialQuery, loaded, phase, result, view, automatic, location]);
   useEffect(() => {
     let saved = emptyLibrary;
     try {
@@ -109,7 +274,23 @@ export function FreeWeatherWorkbench({
       /* Storage may be disabled by the browser. */
     }
     setLibrary(saved);
-    if (!initialQuery) setLocation(saved.recent[0] ?? null);
+    if (!initialQuery) {
+      let session = new URLSearchParams();
+      try {
+        session = new URLSearchParams(sessionStorage.getItem(sessionViewKey) ?? "");
+      } catch {
+        /* Private browsing */
+      }
+      const place = saved.recent.find((p) => locationKey(p) === session.get("place"));
+      const restored = restoreChoice(
+        new URLSearchParams(window.location.search),
+        place ? session : new URLSearchParams(),
+      );
+      choice.current = restored;
+      setAutomatic(restored.automatic);
+      setHorizon(restored.horizon ?? "72h");
+      setLocation(place ?? saved.recent[0] ?? null);
+    }
     setLoaded(true);
   }, [initialQuery]);
   function persist(next: LocalWeatherLibrary) {
@@ -125,8 +306,19 @@ export function FreeWeatherWorkbench({
     searchRequest.current++;
     setSearchOpen(false);
     setSearching(false);
-    setLocation(next);
-    setMapPanel("forecast");
+    if (next !== location) {
+      setResult(null);
+      setError("");
+      if (location) {
+        choice.current = { automatic: true };
+        setAutomatic(true);
+        setDate("");
+      }
+      setLocation(next);
+    }
+    setShowPosition(false);
+    if (view === "map") openPanel("forecast");
+    if (searchOpen && view !== "map") requestAnimationFrame(() => locationButton.current?.focus());
     persist(addRecent(library, next));
     setPlaces([]);
     setSearch("");
@@ -136,35 +328,114 @@ export function FreeWeatherWorkbench({
   useEffect(() => {
     if (!loaded || !location) return;
     const controller = new AbortController();
-    setBusy(true);
-    setResult(null);
+    const forceRefresh = lastReload.current !== reload;
+    lastReload.current = reload;
     setError("");
-    setDate("");
     const query = buildForecastRequestPayload(location, horizon, targets[view], {
       timezone: siteSettings.timezone,
     });
-    requestForecastCalculation(query, { signal: controller.signal, forceRefresh: true, allowStaleFallback: false })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        if (data.isMock || data.weatherDataMode !== "real")
-          throw new Error("气象服务尚未返回真实数据，请稍后重试。");
-        setResult(data);
-        setDate(data.targetDates[0] ?? "");
-      })
+    const apply = (data: ForecastCalculationResult, expiresAt: number) => {
+      if (controller.signal.aborted) return;
+      if (data.isMock || data.weatherDataMode !== "real")
+        throw new Error("气象服务尚未返回真实数据，请稍后重试。");
+      const time = Date.now();
+      refreshAt.current = expiresAt;
+      setResult(data);
+      setNow(time);
+      const preferred = choice.current;
+      const valid = preferred.date && data.targetDates.includes(preferred.date);
+      const follow = preferred.automatic ?? !preferred.date;
+      const auto = Boolean(follow || (preferred.date && !valid));
+      const selected =
+        view === "sun"
+          ? selectWindow(data, time, { ...preferred, automatic: auto })
+          : { date: valid ? preferred.date! : data.targetDates[0] ?? "", phase: preferred.phase };
+      if (view === "map" && !valid && auto) {
+        const upcoming = data.cloudSeaAnalysis.dailyCloudSea.find(
+          (d) => data.targetDates.includes(d.date) && Date.parse(d.bestWindow.endTime) > time,
+        );
+        if (upcoming) selected.date = upcoming.date;
+      }
+      choice.current = { ...selected, automatic: auto };
+      setAutomatic(auto);
+      setDate(selected.date);
+      if (selected.phase) setPhase(selected.phase);
+    };
+    const cached = forceRefresh ? null : freshForecast(query);
+    if (cached && !cached.result.isMock && cached.result.weatherDataMode === "real") {
+      apply(cached.result, cached.expiresAt);
+      setBusy(false);
+      return () => controller.abort();
+    }
+    setBusy(true);
+    requestForecastCalculation(query, {
+      signal: controller.signal,
+      forceRefresh,
+      allowStaleFallback: false,
+    })
+      .then((data) => apply(data, Date.now() + defaultSuccessCacheTtlMs))
       .catch((cause) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          if (forceRefresh && Date.now() >= refreshAt.current) {
+            setResult(
+              (previous) =>
+                previous && {
+                  ...previous,
+                  weatherDataFreshness: "stale",
+                  weatherEvidenceStatus: "stale",
+                  weatherEvidenceReasonZh: "这份预报已过期，更新后再判断拍摄条件。",
+                },
+            );
+          }
+          refreshAt.current = Date.now() + defaultSuccessCacheTtlMs;
           setError(cause instanceof Error ? cause.message : "预报暂时不可用，请重试。");
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
   }, [location, horizon, view, loaded, reload, siteSettings.timezone]);
-  const refreshForecast = async () => { await refreshSiteSettings(); setReload((value) => value + 1); };
+  const refreshForecast = () => {
+    setBusy(true);
+    void refreshSiteSettings();
+    setReload((value) => value + 1);
+  };
   const timezone = result?.calendarBasis.timezone ?? siteSettings.timezone;
   const dates = result?.targetDates ?? [];
-  const rows = result ? hoursForDate(result, date, view === "stars") : [];
+  const rows = useMemo(
+    () => (result ? hoursForDate(result, date, view === "stars") : []),
+    [result, date, view],
+  );
+  useEffect(() => {
+    setSkyJump(undefined);
+    setSkyHour(undefined);
+  }, [date, location, result]);
   const available = Boolean(result && scoreAvailable(result));
+  const mountain = useMountain(view === "map" ? location : null, reload);
+  const [fieldTime, setFieldTime] = useState<string>();
+  const daily =
+    view === "map"
+      ? result?.cloudSeaAnalysis.dailyCloudSea.find((d) => d.date === date)
+      : undefined;
+
+  const initialTime =
+    view === "map" && daily
+      ? (Date.parse(daily.bestWindow.startTime) + Date.parse(daily.bestWindow.endTime)) / 2
+      : now;
+  const chosen = rows.findIndex((r) => r.time === fieldTime);
+  const hourIndex =
+    chosen >= 0
+      ? chosen
+      : rows.reduce(
+          (best, r, i) =>
+            Math.abs(Date.parse(r.time) - initialTime) <
+            Math.abs(Date.parse(rows[best]!.time) - initialTime)
+              ? i
+              : best,
+          0,
+        );
+  const selectHour = (i: number) => setFieldTime(rows[i]?.time);
   const favored = Boolean(
     location && library.favorites.some((item) => locationKey(item) === locationKey(location)),
   );
@@ -179,6 +450,30 @@ export function FreeWeatherWorkbench({
       .filter((item, i) => all.findIndex((other) => locationKey(other) === locationKey(item)) === i)
       .slice(0, 12);
   }, [location, library]);
+  // Compare already queried locations without sending other saved coordinates.
+  const mapScores = useMemo(() => {
+    const scores = new Map<string, number>();
+    if (view !== "map" || !location || !result) return scores;
+    for (const place of mapPlaces) {
+      const key = locationKey(place);
+      const forecast =
+        key === locationKey(location)
+          ? result
+          : freshForecast(
+              buildForecastRequestPayload(place, horizon, targets.map, {
+                timezone: siteSettings.timezone,
+              }),
+            )?.result;
+      if (!forecast || !scoreAvailable(forecast)) continue;
+      const day = forecast.cloudSeaAnalysis.dailyCloudSea.find((d) => d.date === date);
+      const value =
+        layer === "cloud"
+          ? day?.shootableScore ?? day?.opportunityScore
+          : glowScore(forecast, date, "sunset");
+      if (value != null) scores.set(key, value);
+    }
+    return scores;
+  }, [mapPlaces, location, result, date, horizon, view, layer, siteSettings.timezone]);
   async function runSearch() {
     const query = search.trim();
     if (query.length < 2) {
@@ -194,8 +489,17 @@ export function FreeWeatherWorkbench({
         `/search/places?q=${encodeURIComponent(query)}`,
       );
       if (request !== searchRequest.current) return;
-      setPlaces(response.results);
-      if (!response.results.length) setSearchError("没有找到地点，试试附近城市，或输入坐标查询。");
+      const verifiedCoordinates = response.results.filter(
+        (item) =>
+          item.source !== "mock" &&
+          Number.isFinite(item.latitudeWgs84) &&
+          Number.isFinite(item.longitudeWgs84) &&
+          Math.abs(item.latitudeWgs84) <= 90 &&
+          Math.abs(item.longitudeWgs84) <= 180,
+      );
+      setPlaces(verifiedCoordinates);
+      if (!verifiedCoordinates.length)
+        setSearchError("没有找到地点，试试附近城市，或输入坐标查询。");
     } catch {
       if (request === searchRequest.current)
         setSearchError("地点搜索暂时不可用，可选择下方地点或使用坐标查询。");
@@ -235,9 +539,13 @@ export function FreeWeatherWorkbench({
       setSearchError("浏览器不支持定位，请使用坐标查询。");
       return;
     }
+    const request = ++searchRequest.current;
+    setSearchError("");
+    setPlaces([]);
     setSearching(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (request !== searchRequest.current) return;
         setSearching(false);
         choose(
           selectedLocationFromBrowserGeolocation({
@@ -247,15 +555,124 @@ export function FreeWeatherWorkbench({
         );
       },
       () => {
+        if (request !== searchRequest.current) return;
         setSearching(false);
         setSearchError("未获得定位权限或定位失败，可使用坐标查询。");
       },
       { timeout: 10000, maximumAge: 60000 },
     );
   }
+  const controls = location && (
+    <>
+      <div className="pw-locationbar">
+        <button
+          type="button"
+          className="pw-location pw-location-toggle"
+          ref={locationButton}
+          aria-label={
+            "更换地点，当前" +
+            location.name +
+            (location.originalSource === "local_preset" ? "，示例机位" : "")
+          }
+          aria-expanded={searchOpen}
+          onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+        >
+          <WeatherGlyph name="pin" />
+          <span className="ridge-name">
+            <strong>
+              <span>{location.name}</span>
+              <span className="pw-change-label">⌄</span>
+            </strong>
+            {location.originalSource === "local_preset" && <small>示例机位</small>}
+          </span>
+        </button>
+        {view === "sun" && result && (
+          <PhaseSwitch phase={phase} onChange={(p) => setSelection(date, p)} />
+        )}
+        <div className="pw-location-actions">
+          <button
+            className="pw-iconbutton pw-favorite"
+            type="button"
+            aria-label={favored ? "取消收藏当前地点" : "收藏当前地点"}
+            aria-pressed={favored}
+            onClick={() => persist(toggleFavorite(library, location))}
+          >
+            <WeatherGlyph name="star" />
+            <span>{favored ? "已收藏" : "收藏"}</span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+  const position = location && (
+    <div className="ridge-position">
+      <button
+        type="button"
+        aria-expanded={showPosition}
+        onClick={() => setShowPosition(!showPosition)}
+      >
+        {showPosition ? "收起坐标" : "机位坐标"} {showPosition ? "⌃" : "⌄"}
+      </button>
+      <select
+        aria-label="预报范围"
+        value={horizon}
+        onChange={(event) => changeRange(event.target.value as ForecastHorizon)}
+      >
+        <RangeOptions />
+      </select>
+      {showPosition && (
+        <p>
+          {location.name} · WGS84 纬度 {location.latitudeWgs84.toFixed(5)}° 经度{" "}
+          {location.longitudeWgs84.toFixed(5)}° · {location.coordinateSource}
+          {result && (
+            <>
+              {" "}
+              ·{" "}
+              {result.terrainSummary.elevationMeters == null
+                ? "海拔待确认"
+                : "海拔 " + n(result.terrainSummary.elevationMeters, " m")}{" "}
+              ·{" "}
+              {result.terrainSummary.regionalEvidence?.datasetName &&
+              result.terrainSummary.regionalEvidence.source === "dem"
+                ? result.terrainSummary.regionalEvidence.datasetName
+                : result.terrainSummary.dataSourceLabelZh}
+            </>
+          )}
+          {favored ? " · 已收藏" : ""}
+        </p>
+      )}
+    </div>
+  );
+  const status = (
+    <>
+      {result && (view === "sun" || !available) && <DataStatus result={result} />}
+      {!searchOpen && (view === "sun" || !result) && position}
+    </>
+  );
   return (
-    <main className="pw-content pw-workbench">
-      <section className="pw-query" aria-label="地点查询" hidden={Boolean(location && !searchOpen)}>
+    <main
+      className={
+        "pw-content pw-workbench view-" +
+        view +
+        (location ? " has-place" : " no-place") +
+        (result ? " has-data" : "") +
+        (searchOpen ? " searching" : "")
+      }
+    >
+      <section
+        className="pw-query"
+        aria-label="地点查询"
+        hidden={Boolean(location && !searchOpen)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && location) closeSearch();
+        }}
+      >
+        {!location && (
+          <div className="ridge-welcome">
+            <h1>{headings[view][1]}</h1>
+            <p>{view === "sun" ? "选好机位，看拍摄时段和太阳方位" : headings[view][0]}</p>
+          </div>
+        )}
         <form
           className="pw-searchline"
           onSubmit={(event) => {
@@ -265,14 +682,21 @@ export function FreeWeatherWorkbench({
         >
           <WeatherGlyph name="pin" />
           <input
+            ref={searchInput}
+            type="search"
+            name="place"
+            enterKeyHint="search"
+            autoComplete="off"
             aria-label="搜索城市或地点"
             value={search}
             onChange={(event) => {
               searchRequest.current++;
               setSearching(false);
+              setPlaces([]);
+              setSearchError("");
               setSearch(event.target.value);
             }}
-            placeholder="搜索城市或地点…"
+            placeholder="搜索城市或地点"
             maxLength={80}
           />
           <button
@@ -281,8 +705,9 @@ export function FreeWeatherWorkbench({
             onClick={locate}
             disabled={searching}
             aria-label="使用当前位置"
+            title="使用当前位置"
           >
-            <WeatherGlyph name="map" />
+            <WeatherGlyph name="locate" />
           </button>
           <button className="pw-searchbutton" disabled={searching}>
             {searching ? "查找中…" : "查询"}
@@ -300,14 +725,16 @@ export function FreeWeatherWorkbench({
                 value={horizon}
                 onChange={(e) => setHorizon(e.target.value as ForecastHorizon)}
               >
-                <option value="24h">未来 24 小时</option>
-                <option value="48h">未来 48 小时</option>
-                <option value="72h">未来 3 天</option>
-                <option value="7d">未来 7 天</option>
+                <RangeOptions />
               </select>
             </label>
           )}
-          <Link href="/map">地点地图</Link>
+          {view !== "map" && <Link href="/map">地点地图</Link>}
+          {location && (
+            <button type="button" onClick={closeSearch}>
+              收起查询
+            </button>
+          )}
         </div>
         {manual && (
           <div className="pw-coordinate-form">
@@ -354,19 +781,15 @@ export function FreeWeatherWorkbench({
               <li key={place.id}>
                 <button
                   type="button"
-                  onClick={() =>
-                    choose({
-                      ...selectedLocationFromSearchResult(place),
-                      coordinateSource: "Open-Meteo 地点坐标",
-                    })
-                  }
+                  onClick={() => choose(selectedLocationFromSearchResult(place))}
                 >
                   <strong>{place.name}</strong>
                   <span>
                     {place.address || [place.province, place.city].filter(Boolean).join(" · ")}
                   </span>
                   <small>
-                    {place.latitudeWgs84.toFixed(3)}, {place.longitudeWgs84.toFixed(3)} · Open-Meteo
+                    {place.latitudeWgs84.toFixed(3)}, {place.longitudeWgs84.toFixed(3)} ·{" "}
+                    {selectedLocationFromSearchResult(place).coordinateSource}
                   </small>
                 </button>
               </li>
@@ -374,13 +797,21 @@ export function FreeWeatherWorkbench({
           </ul>
         )}
         <div className="pw-quickplaces">
-          <span>{library.recent.length ? "最近" : "快速选择"}</span>
+          <span>{library.recent.length ? "最近" : "示例机位"}</span>
           {(library.recent.length ? library.recent : presetLocations).slice(0, 4).map((item) => (
             <button type="button" key={locationKey(item)} onClick={() => choose(item)}>
               {item.name}
+              {!library.recent.length && (
+                <small>
+                  {item.province} · {item.city}
+                </small>
+              )}
             </button>
           ))}
         </div>
+        {!library.recent.length && (
+          <p className="pw-muted-note">示例坐标仅供参考，预报按所选坐标获取。收藏保存在本机。</p>
+        )}
         {library.favorites.length > 0 && (
           <div className="pw-quickplaces">
             <span>本机收藏</span>
@@ -392,114 +823,57 @@ export function FreeWeatherWorkbench({
           </div>
         )}
       </section>
-      {location && (
-        <div className="pw-locationbar">
-          <button
-            type="button"
-            className="pw-location pw-location-toggle"
-            aria-label="更换地点"
-            aria-expanded={searchOpen}
-            onClick={() => setSearchOpen(!searchOpen)}
-          >
-            <WeatherGlyph name="pin" />
-            <div>
-              <strong>
-                {location.name} <span className="pw-change-label">更换⌄</span>
-              </strong>
-              <small>
-                纬度 {location.latitudeWgs84.toFixed(4)}° / 经度{" "}
-                {location.longitudeWgs84.toFixed(4)}° ·{" "}
-                {location.originalSource === "local_preset"
-                  ? "示例坐标，仅供参考"
-                  : location.coordinateSource}
-              </small>
-            </div>
-          </button>
-          <div className="pw-location-actions">
-            <select
-              aria-label="预报范围"
-              value={horizon}
-              onChange={(event) => setHorizon(event.target.value as ForecastHorizon)}
-            >
-              <option value="24h">24 小时</option>
-              <option value="48h">48 小时</option>
-              <option value="72h">未来 3 天</option>
-              <option value="7d">未来 7 天</option>
-            </select>
-            <button
-              className="pw-iconbutton pw-favorite"
-              type="button"
-              aria-label={favored ? "取消收藏当前地点" : "收藏当前地点"}
-              aria-pressed={favored}
-              onClick={() => persist(toggleFavorite(library, location))}
-            >
-              <WeatherGlyph name="star" />
-              <span>{favored ? "已收藏" : "收藏"}</span>
-            </button>
-          </div>
-        </div>
-      )}
+      {(!result || view !== "sun") && controls}
+      {searchOpen && position}
       {notice && (
         <p role="status" className="pw-muted-note">
           {notice}
         </p>
       )}
-      <div className="pw-pageheading">
-        <div>
-          <p className="pw-eyebrow">{headings[view][0]}</p>
-          <h1>{headings[view][1]}</h1>
+      {location && view !== "sun" && (
+        <div className="pw-pageheading">
+          <div>
+            <p className="pw-eyebrow">{headings[view][0]}</p>
+            <h1>{headings[view][1]}</h1>
+          </div>
+          {result && (
+            <div className="pw-date-tabs" aria-label="预报日期">
+              {dates.map((day) => (
+                <button
+                  type="button"
+                  key={day}
+                  ref={day === date ? selectedTab : undefined}
+                  aria-pressed={day === date}
+                  onClick={() => selectDate(day)}
+                >
+                  {day.slice(5).replace("-", "/")}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {result && (
-          <div className="pw-date-tabs" aria-label="预报日期">
-            {dates.map((day) => (
-              <button
-                type="button"
-                key={day}
-                aria-pressed={day === date}
-                onClick={() => setDate(day)}
-              >
-                {day.slice(5).replace("-", "/")}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {!location && view !== "map" && (
-        <section className="pw-panel pw-empty">
-          <WeatherGlyph name={view === "stars" ? "stars" : "sunset"} />
-          <h2>选择地点，查看预报</h2>
-          <p>朝霞、晚霞、云海与星空，所有预报免费开放。</p>
-          <div className="pw-empty-picks">
-            {presetLocations.map((item) => (
-              <button
-                type="button"
-                className="pw-softbutton"
-                key={item.id}
-                onClick={() => choose(item)}
-              >
-                {item.name} <WeatherGlyph name="arrow" />
-              </button>
-            ))}
-          </div>
-          <p className="pw-muted-note">示例地点的位置仅供参考。收藏保存在当前浏览器。</p>
-        </section>
       )}
-      {busy && view !== "map" && (
-        <section className="pw-panel pw-loading" role="status">
-          <span className="pw-spinner" />
-          <h2>正在获取预报</h2>
-          <p>首次查询可能需要稍等片刻。</p>
+      {location && (!result || view !== "sun") && status}
+      {busy && result && (
+        <span className="pw-refresh-note" role="status">
+          正在更新预报…
+        </span>
+      )}
+      {busy && !result && view !== "map" && (
+        <section className="pw-forecast-loading" role="status" aria-busy="true">
+          <span>正在获取{location?.name}的预报…</span>
+          <div aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
         </section>
       )}
       {error && (
         <section className="pw-panel pw-error" role="alert">
-          <h2>暂时没能获取这次预报</h2>
+          <h2>{result ? "更新失败，以下为上次预报" : "暂时没能获取这次预报"}</h2>
           <p>{error}</p>
-          <button
-            type="button"
-            className="pw-softbutton"
-            onClick={() => void refreshForecast()}
-          >
+          <button type="button" className="pw-softbutton" onClick={() => void refreshForecast()}>
             重新获取
           </button>
         </section>
@@ -529,21 +903,21 @@ export function FreeWeatherWorkbench({
               <button
                 type="button"
                 aria-pressed={mapPanel === "forecast"}
-                onClick={() => setMapPanel("forecast")}
+                onClick={() => openPanel("forecast")}
               >
                 拍摄预报
               </button>
               <button
                 type="button"
                 aria-pressed={mapPanel === "places"}
-                onClick={() => setMapPanel("places")}
+                onClick={() => openPanel("places")}
               >
-                地点列表 · {mapPlaces.length}
+                地点列表 ({mapPlaces.length})
               </button>
             </div>
           </div>
-          <div className={`pw-map-layout pw-live-map-layout show-${mapPanel}`}>
-            <aside className="pw-panel pw-place-list">
+          <div ref={mapArea} className={`pw-map-layout pw-live-map-layout show-${mapPanel}`}>
+            <aside tabIndex={-1} className="pw-panel pw-place-list">
               <h3>地点列表</h3>
               <p>收藏、最近查询与示例地点</p>
               {mapPlaces.map((item, index) => (
@@ -566,16 +940,42 @@ export function FreeWeatherWorkbench({
                   <strong>
                     {location && locationKey(location) === locationKey(item)
                       ? "正在查看"
-                      : "点击获取预报"}
+                      : mapScores.has(locationKey(item))
+                        ? (layer === "cloud" ? "云海 " : "晚霞 ") +
+                          mapScores.get(locationKey(item)) +
+                          " 分"
+                        : "点击获取预报"}
                   </strong>
                 </button>
               ))}
             </aside>
-            <CloudSeaMap places={mapPlaces} selected={location} onSelect={choose} />
+            <CloudSeaMap
+              places={mapPlaces}
+              selected={location}
+              onSelect={choose}
+              onShowPlaces={() => openPanel("places")}
+              scores={mapScores}
+              scoreLabel={
+                result ? (layer === "cloud" ? "当日云海评分" : "当日晚霞评分") : undefined
+              }
+              relief={mountain.relief}
+            >
+              {result && layer === "cloud" && mapPanel === "forecast" && (
+                <MountainPanel
+                  key={date}
+                  mountain={mountain}
+                  result={result}
+                  date={date}
+                  rows={rows}
+                  index={hourIndex}
+                  select={selectHour}
+                />
+              )}
+            </CloudSeaMap>
             {result ? (
-              <CloudDetail result={result} date={date} layer={layer} />
+              <CloudDetail result={result} date={date} layer={layer} now={now} />
             ) : (
-              <aside className="pw-panel pw-map-detail">
+              <aside tabIndex={-1} className="pw-panel pw-map-detail">
                 <h3>{busy ? "正在获取此处预报…" : "选择地点，查看预报"}</h3>
                 <p>
                   {busy
@@ -588,37 +988,60 @@ export function FreeWeatherWorkbench({
         </>
       )}
 
+      {view === "stars" && location && ((result && date) || error) && (
+        <SkyView
+          key={locationKey(location) + date}
+          result={result}
+          location={location}
+          date={date || weatherDateKey(new Date().toISOString(), timezone)}
+          timezone={timezone}
+          jump={skyJump}
+          onHour={setSkyHour}
+        />
+      )}
+      {result && view === "weather" && (
+        <WeatherPanel
+          key={date}
+          rows={rows}
+          date={date}
+          result={result}
+          index={hourIndex}
+          select={selectHour}
+        />
+      )}
+      {result && view !== "sun" && available && <DataStatus result={result} />}
+      {result && view !== "sun" && !searchOpen && position}
       {result && (
         <>
-          <DataStatus result={result} />
           {view === "sun" && (
             <>
-              <div className="pw-sun-switch" aria-label="朝晚霞切换">
-                <button
-                  type="button"
-                  aria-pressed={phase === "sunrise"}
-                  onClick={() => setPhase("sunrise")}
-                >
-                  朝霞
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={phase === "sunset"}
-                  onClick={() => setPhase("sunset")}
-                >
-                  晚霞
-                </button>
-              </div>
-              <div className={`pw-sun-grid pw-phase-${phase}`}>
-                <GlowCard result={result} date={date} phase="sunrise" />
-                <GlowCard result={result} date={date} phase="sunset" />
-              </div>
+              <GlowPanel
+                controls={controls}
+                status={status}
+                report={report}
+                date={date}
+                result={result}
+                now={now}
+                phase={phase}
+                onFollow={
+                  automatic
+                    ? undefined
+                    : () => {
+                        const next = selectWindow(result, Date.now());
+                        choice.current = { ...next, automatic: true };
+                        setAutomatic(true);
+                        setDate(next.date);
+                        setPhase(next.phase);
+                      }
+                }
+                onSelect={setSelection}
+              />
               <div className="pw-after-grid">
                 <article className="pw-panel pw-night-teaser">
                   <div>
                     <div className="pw-overline">
                       <WeatherGlyph name="moon" />
-                      拍完晚霞，再看看星空
+                      {date.slice(5)} 夜间观星
                     </div>
                     <h3>
                       {available
@@ -634,47 +1057,16 @@ export function FreeWeatherWorkbench({
                 </article>
                 <CurrentWeather result={result} compact />
               </div>
-              <div className="pw-sectiontitle">
-                <h3>未来几天</h3>
-                <span>观赏评分 / 100</span>
-              </div>
-              <div
-                className="pw-outlook"
-                style={{
-                  gridTemplateColumns: `50px repeat(${Math.max(1, dates.length)},minmax(42px,1fr))`,
-                }}
-              >
-                <div className="pw-outlook-head">
-                  <span>日期</span>
-                  <span>朝霞</span>
-                  <span>晚霞</span>
-                </div>
-                {dates.map((day) => {
-                  return (
-                    <button
-                      type="button"
-                      className="pw-outlook-day"
-                      aria-pressed={date === day}
-                      key={day}
-                      onClick={() => setDate(day)}
-                    >
-                      <b>{day.slice(5)}</b>
-                      <span>{n(glowScore(result, day, "sunrise"))}</span>
-                      <span className="pw-warm">{n(glowScore(result, day, "sunset"))}</span>
-                    </button>
-                  );
-                })}
-              </div>
             </>
           )}
           {view === "stars" && <StarDetails result={result} date={date} rows={rows} />}
           {view === "weather" && (
             <>
+              <WeatherDaySummary rows={rows} date={date} />
               <div className="pw-weather-grid">
                 <CurrentWeather result={result} />
                 <DailyWeather result={result} />
               </div>
-              <WeatherDaySummary rows={rows} />
             </>
           )}
           <section className="pw-panel pw-professional">
@@ -699,6 +1091,20 @@ export function FreeWeatherWorkbench({
               <HourlyWeatherMatrix
                 rows={rows}
                 timezone={timezone}
+                selectedTime={
+                  view === "stars"
+                    ? skyHour
+                    : view === "weather"
+                      ? rows[hourIndex]?.time
+                      : undefined
+                }
+                onSelectTime={
+                  view === "stars"
+                    ? (time) => setSkyJump({ time })
+                    : view === "weather"
+                      ? setFieldTime
+                      : undefined
+                }
                 config={hourlyColumnVisibility(group)}
                 temperatureLabel="温度"
                 showRawTemperature={false}
@@ -708,19 +1114,15 @@ export function FreeWeatherWorkbench({
             )}
           </section>
           <div className="pw-report-actions">
-            <ReportShareButton
-              document={{ ...buildShareDocument(result, buildPhotographyOutlook(result)), siteName: siteSettings.name }}
-            />
+            {shareDocument && <ReportShareButton document={shareDocument} />}
             {location && (
-              <Link
-                className="pw-softbutton"
-                href={buildForecastUrlFromSelectedLocation(location, horizon, targets[view], { timezone })}
-              >
-                完整分析报告 <WeatherGlyph name="arrow" />
+              <Link className="pw-softbutton" href={report}>
+                完整分析报告（全时段） <WeatherGlyph name="arrow" />
               </Link>
             )}
             <button
               type="button"
+              disabled={busy}
               className="pw-softbutton"
               onClick={() => void refreshForecast()}
             >
@@ -750,6 +1152,7 @@ export function FreeWeatherWorkbench({
               <p key={index}>{text}</p>
             ))}
           </details>
+          {!searchOpen && !error && !busy && <SupportEntry placement={view} />}
         </>
       )}
     </main>
@@ -776,118 +1179,21 @@ function DataStatus({ result }: { readonly result: ForecastCalculationResult }) 
           ),
         ].join(" · ")}
       </span>
-      <span>更新 {localTime(result.generatedAt, result.calendarBasis.timezone)}</span>
+      <span>
+        {weatherDateKey(result.generatedAt, result.calendarBasis.timezone)
+          .slice(5)
+          .replace("-", "/")}{" "}
+        {localTime(result.generatedAt, result.calendarBasis.timezone)} 更新 ·{" "}
+        {result.calendarBasis.timezone === "Asia/Shanghai"
+          ? "北京时间"
+          : result.calendarBasis.timezone}
+      </span>
       {result.weatherDataFreshness === "stale" && <strong>缓存数据已过期，请谨慎参考</strong>}
       {!good && <p>{result.weatherEvidenceReasonZh ?? result.weatherNoticeZh}</p>}
       {(result.weatherAlerts ?? []).map((alert) => (
         <p key={alert.title}>{alert.title}</p>
       ))}
     </div>
-  );
-}
-
-function GlowCard({
-  result,
-  date,
-  phase,
-}: {
-  readonly result: ForecastCalculationResult;
-  readonly date: string;
-  readonly phase: "sunrise" | "sunset";
-}) {
-  const dawn = phase === "sunrise",
-    day = result.glowAnalysis.dailyGlow.find((item) => item.date === date),
-    astro = result.astroSummaries.find((item) => item.date === date),
-    window = result.glowAnalysis.canonicalWindows.find(
-      (item) => item.date === date && item.phase === phase,
-    ),
-    tz = result.calendarBasis.timezone;
-  const event = window?.eventAt ?? (dawn ? astro?.sunrise : astro?.sunset);
-  const score = glowScore(result, date, phase);
-  const hours = hoursForDate(result, date).filter(
-    (row) => event && Math.abs(Date.parse(row.time) - Date.parse(event)) < 90 * 60000,
-  );
-  const confidence = window?.confidence;
-  return (
-    <article className={`pw-sun-card ${dawn ? "pw-dawn" : "pw-dusk"}`} data-sun-card={phase}>
-      <div className="pw-cardheading">
-        <span className="pw-scene-icon">
-          <WeatherGlyph name={phase} />
-        </span>
-        <div>
-          <p className="pw-eyebrow">
-            {date} · {dawn ? "清晨" : "傍晚"}
-          </p>
-          <h2>{dawn ? "朝霞" : "晚霞"}</h2>
-        </div>
-        <span className="pw-pill">
-          {typeof score === "number"
-            ? window?.recommendationLabel ?? day?.recommendationLabel ?? "条件评估"
-            : "待确认"}
-        </span>
-      </div>
-      <div className="pw-sun-verdict">
-        <WeatherGlyph name="cloud" />
-        <span>
-          {typeof score === "number"
-            ? day?.keyReason ?? "查看逐小时云层与通透度变化"
-            : "该时段气象资料不足，暂不判断霞光条件"}
-        </span>
-      </div>
-      <div className="pw-score-time">
-        <div className="pw-score-ring" style={{ "--score": score ?? 0 } as CSSProperties}>
-          <div>
-            <strong>{n(score)}</strong>
-            <small>/100</small>
-            <span>观赏评分</span>
-          </div>
-        </div>
-        <div className="pw-timeblock">
-          <span>{dawn ? "日出" : "日落"}时间</span>
-          <strong>{localTime(event, tz)}</strong>
-          <div className="pw-timewindow">
-            <span>建议观测时段</span>
-            <b>{localWindow(window?.bestStartAt, window?.bestEndAt, tz)}</b>
-          </div>
-        </div>
-      </div>
-      <div className="pw-clouds">
-        <span>
-          低云 <b>{n(averageField(hours, "cloudLowPercent"), "%")}</b>
-        </span>
-        <span>
-          中云 <b>{n(averageField(hours, "cloudMidPercent"), "%")}</b>
-        </span>
-        <span>
-          高云 <b>{n(averageField(hours, "cloudHighPercent"), "%")}</b>
-        </span>
-      </div>
-      <div className="pw-cardfoot">
-        <span>
-          <WeatherGlyph name="map" />
-          方位 {n(dawn ? astro?.sunriseAzimuth : astro?.sunsetAzimuth, "°")}
-        </span>
-        <span>
-          可信度{" "}
-          <b>
-            {confidence === undefined
-              ? "待确认"
-              : confidence >= 75
-                ? "较高"
-                : confidence >= 50
-                  ? "中"
-                  : "偏低"}
-          </b>
-        </span>
-      </div>
-      <details className="pw-reason">
-        <summary>评分依据与注意事项</summary>
-        <p>{day?.riskNote ?? window?.unavailableReason ?? "请结合现场云层变化判断。"}</p>
-        <p>
-          观赏评分表示条件适宜程度，不等于霞光发生概率。云量为事件附近预报时次的平均值；缺测显示 —。
-        </p>
-      </details>
-    </article>
   );
 }
 
@@ -900,6 +1206,7 @@ function CurrentWeather({
 }) {
   const current = result.currentWeather,
     first = result.professionalHourlyData?.[0];
+  const observationTime = current?.observedAt ?? first?.time;
   const temp = current?.temperature ?? first?.displayedTemperatureC,
     humidity = current?.humidity ?? first?.relativeHumidityPercent,
     wind = current?.windSpeed ?? first?.windSpeedMs;
@@ -920,7 +1227,10 @@ function CurrentWeather({
         </strong>
       </div>
       <h2>{current?.weatherTextZh ?? first?.weatherText ?? "天气资料"}</h2>
-      <p>{localTime(current?.observedAt ?? first?.time, result.calendarBasis.timezone)}</p>
+      <p>
+        {observationTime && weatherDateKey(observationTime, result.calendarBasis.timezone)}{" "}
+        {localTime(observationTime, result.calendarBasis.timezone)}
+      </p>
       <div className="pw-weather-factors">
         <div>
           <WeatherGlyph name="cloud" />
@@ -970,7 +1280,7 @@ function StarDetails({
   const day = result.astroAnalysis.dailyAstro.find((item) => item.date === date),
     astro = result.astroSummaries.find((item) => item.date === date),
     tz = result.calendarBasis.timezone,
-    window = day?.recommendedMilkyWayWindow,
+    window = scoreAvailable(result) ? day?.recommendedMilkyWayWindow : undefined,
     score = scoreAvailable(result) ? day?.starsScore : undefined;
   return (
     <>
@@ -978,7 +1288,7 @@ function StarDetails({
         <article className="pw-panel pw-star-summary">
           <div className="pw-overline">
             <WeatherGlyph name="stars" />
-            观星条件 · {date} 夜间
+            预报夜 · {date} 观星条件
           </div>
           <div className="pw-star-score">
             <strong>{n(score)}</strong>
@@ -1127,11 +1437,17 @@ export function CloudDetail({
   result,
   date,
   layer,
+  now = Date.now(),
 }: {
+  readonly now?: number;
   readonly result: ForecastCalculationResult;
   readonly date: string;
   readonly layer: "cloud" | "sunset";
 }) {
+  const sunsetData =
+    layer === "sunset" && result.astroSummaries
+      ? glowConditions(result, date, "sunset", now)
+      : undefined;
   const day = result.cloudSeaAnalysis.dailyCloudSea.find((item) => item.date === date),
     glow = result.glowAnalysis.dailyGlow.find((item) => item.date === date),
     sunset = result.glowAnalysis.canonicalWindows.find(
@@ -1143,13 +1459,13 @@ export function CloudDetail({
         : glowScore(result, date, "sunset")
       : undefined;
   return (
-    <aside className="pw-panel pw-map-detail">
+    <aside tabIndex={-1} className="pw-panel pw-map-detail">
       <div className="pw-overline">
         <WeatherGlyph name="pin" />
         已选地点 · {date}
       </div>
       <h2>{result.place.name}</h2>
-      <p>{layer === "cloud" ? day?.keyReason : glow?.keyReason}</p>
+      <p>{layer === "cloud" ? day?.keyReason : sunsetData?.reason ?? glow?.keyReason}</p>
       <div className="pw-map-score">
         <strong>{n(score)}</strong>
         <span>
@@ -1162,8 +1478,8 @@ export function CloudDetail({
         {typeof score === "number"
           ? layer === "cloud"
             ? day?.recommendationLabel
-            : sunset?.recommendationLabel
-          : "资料不足"}
+            : sunsetData?.verdict ?? sunset?.recommendationLabel
+          : sunsetData?.verdict ?? "资料不足"}
       </span>
       <div className="pw-map-window">
         <span>最佳窗口</span>
@@ -1208,13 +1524,21 @@ export function CloudDetail({
   );
 }
 
-function WeatherDaySummary({ rows }: { readonly rows: readonly ProfessionalHourlyDataPoint[] }) {
+function WeatherDaySummary({
+  rows,
+  date,
+}: {
+  readonly date: string;
+  readonly rows: readonly ProfessionalHourlyDataPoint[];
+}) {
   const data = summarizeWeatherHours(rows);
   return (
     <article className="pw-panel pw-hourstrip">
       <div className="pw-sectiontitle">
-        <h3>所选日期气象摘要</h3>
-        <span>{rows.length} 个预报时次</span>
+        <h3>{date.slice(5)} 气象摘要</h3>
+        <span>
+          {rows.length} 个时次 · 最大阵风 {n(data.maxGust, " m/s", 1)}
+        </span>
       </div>
       <div className="pw-summary-grid">
         <div>
@@ -1228,8 +1552,8 @@ function WeatherDaySummary({ rows }: { readonly rows: readonly ProfessionalHourl
           <strong>{n(data.maxWind, " m/s", 1)}</strong>
         </div>
         <div>
-          <span>最大阵风</span>
-          <strong>{n(data.maxGust, " m/s", 1)}</strong>
+          <span>最高小时降水概率</span>
+          <strong>{n(data.maxProbability, "%")}</strong>
         </div>
         <div>
           <span>最低能见度</span>
@@ -1244,7 +1568,7 @@ function WeatherDaySummary({ rows }: { readonly rows: readonly ProfessionalHourl
 function DailyWeather({ result }: { readonly result: ForecastCalculationResult }) {
   const days = result.targetDates.map((date) => ({
     date,
-    rows: hoursForDate(result, date),
+
     ...summarizeWeatherHours(hoursForDate(result, date)),
   }));
   const temps = days

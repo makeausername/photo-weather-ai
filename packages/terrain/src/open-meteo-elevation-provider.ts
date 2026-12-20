@@ -78,9 +78,14 @@ export class OpenMeteoElevationProvider implements ElevationProvider {
 
 function parseOpenMeteoElevation(data: OpenMeteoElevationResponse): number | null {
   const raw = Array.isArray(data.elevation) ? data.elevation[0] : data.elevation;
-  const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
+  const value =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && raw.trim() !== ""
+        ? Number(raw)
+        : NaN;
 
-  return Number.isFinite(value) ? Math.round(value) : null;
+  return Number.isFinite(value) && value >= -500 && value <= 9000 ? Math.round(value) : null;
 }
 
 function unknownElevation(): ElevationProviderResult {

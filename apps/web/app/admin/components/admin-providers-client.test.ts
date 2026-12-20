@@ -73,17 +73,18 @@ describe("admin provider module source", () => {
     expect(getProviderModuleLayout(4)).toBe("side");
   });
 
-  it("keeps six focused modules and retires unused provider routes", () => {
-    for (const label of ["运行总览", "天气数据", "高德地图", "网站设置", "预报校准", "操作日志"]) expect(adminShellSource).toContain(`label: "${label}"`);
+  it("keeps existing modules alongside monitoring and terrain and retires unused provider routes", () => {
+    for (const label of ["运行总览", "天气数据", "地形数据", "服务监控", "高德地图", "网站设置", "预报校准", "操作日志"]) expect(adminShellSource).toContain(`label: "${label}"`);
     for (const label of ["用户管理", "订单管理", "套餐定价", "支付收款"]) expect(adminShellSource).not.toContain(`label: "${label}"`);
     for (const route of ["billing", "notification", "captcha", "storage", "cdn"]) expect(readProviderPage(route)).toContain('redirect("/admin")');
   });
 
-  it("uses a compact sidebar and a complete mobile module grid", () => {
+  it("uses a compact sidebar and a five-item dock with a more menu", () => {
     const css = readFileSync(resolve(__dirname, "../../admin-workspace.css"), "utf8");
     expect(adminShellSource).toContain('aria-label="移动端后台导航"');
+    expect(adminShellSource).toContain('mode="more"');
     expect(css).toMatch(/grid-template-columns:\s*224px minmax\(0,\s*1fr\)/);
-    expect(css).toMatch(/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).toMatch(/grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/);
   });
 
   it("redirects the retired provider mega page to the weather module", () => {

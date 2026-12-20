@@ -1,0 +1,279 @@
+.vs-card,
+.vs-body,
+.vs-panel {
+  font:
+    15px/1.6 "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: normal;
+  color: #36232a;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.vs-card {
+  position: relative;
+  padding: 20px 22px;
+  border-radius: 18px;
+  isolation: isolate;
+  overflow: hidden;
+  background: #ffe2bd;
+  grid-column: 1/-1;
+  width: 100%;
+  margin-top: 14px;
+}
+.vs-card:before,
+.vs-card:after {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+}
+.vs-card:before {
+  background: url(/admin-ridges.svg) right center/cover no-repeat;
+}
+.vs-card:after {
+  background: linear-gradient(90deg, #fff0d9 3%, #ffefdad9 47%, transparent);
+}
+.vs-card.vs-stars {
+  background: #151d3b;
+  color: #fff6e6;
+}
+.vs-stars:before {
+  filter: hue-rotate(212deg) saturate(0.65);
+  opacity: 0.52;
+}
+.vs-stars:after {
+  background:
+    radial-gradient(circle at 16% 8%, #ffffff85 1px, transparent 1.5px) 0 0 /59px 67px,
+    radial-gradient(circle at 84% 32%, #fffc 1px, transparent 1.5px) 0 0 /91px 76px,
+    linear-gradient(95deg, #111c38 5%, #131932dc 38%, #22234430);
+}
+.vs-map:before {
+  filter: saturate(0.3) hue-rotate(105deg);
+}
+.vs-map:after {
+  background: linear-gradient(90deg, #def7ef, #e7fbf1ca 47%, transparent);
+}
+.vs-weather:after {
+  background: linear-gradient(90deg, #e7f0fb, #edf5ffcb 45%, transparent);
+}
+.vs-card h2,
+.vs-body h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.45;
+  font-weight: 700;
+  max-width: 76%;
+  text-wrap: balance;
+}
+.vs-card p {
+  font-size: 14px;
+  margin: 4px 0 15px;
+  max-width: 78%;
+}
+.vs-card .vs-trigger,
+.pw-footer .vs-trigger,
+.vs-actions a,
+.vs-actions button,
+.vs-close,
+.vs-symbol,
+.vs-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.vs-card .vs-trigger {
+  background: #9e3f18;
+  border-radius: 24px;
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 0 16px;
+  border: 0;
+}
+.vs-map .vs-trigger {
+  background: #194e43;
+}
+.vs-stars .vs-trigger {
+  color: #32243c;
+  background: #ffddb2;
+}
+.vs-weather .vs-trigger {
+  background: #234b72;
+}
+.vs-trigger svg,
+.vs-actions svg {
+  width: 17px;
+  height: 17px;
+}
+.pw-footer .vs-trigger {
+  color: var(--pw-darkorange, #a23f13);
+  font-size: 13px;
+  font-weight: 600;
+}
+.vs-dialog {
+  --pw-darkorange: #a23f13;
+  border: 0;
+  padding: 0;
+  margin: auto;
+  color-scheme: light;
+  width: min(100%, 418px);
+  max-width: 100%;
+  max-height: 93dvh;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  background: #fffaf5;
+  box-shadow: 0 16px 65px #36232952;
+}
+.vs-dialog::backdrop {
+  background: #24182099;
+  backdrop-filter: blur(3px);
+}
+body:has(.vs-dialog[open]) {
+  overflow: hidden;
+}
+.vs-panel {
+  position: relative;
+}
+.vs-close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 44px;
+  color: #63493d;
+}
+.vs-body {
+  padding: 24px 22px;
+  text-align: center;
+  background: #fffaf5;
+}
+.vs-body h2 {
+  max-width: none;
+  font-size: 21px;
+  margin: 7px 0;
+}
+.vs-body p {
+  margin: 0;
+  color: #6d564e;
+  font-size: 14px;
+  white-space: pre-line;
+}
+.vs-symbol {
+  width: 46px;
+  height: 46px;
+  background: #ffead0;
+  color: #9e3f18;
+  border-radius: 50%;
+}
+.vs-symbol svg {
+  width: 26px;
+  height: 26px;
+}
+.vs-switch {
+  display: flex;
+  width: 100%;
+  max-width: 280px;
+  margin: 17px auto 12px;
+  background: #f0e7df;
+  padding: 4px;
+  border-radius: 14px;
+}
+.vs-switch button {
+  font-size: 14px;
+  flex: 1;
+  color: #674e46;
+  border-radius: 11px;
+}
+.vs-switch button[aria-pressed="true"] {
+  background: white;
+  color: #332229;
+  font-weight: 600;
+  box-shadow: 0 2px 5px #57351a15;
+}
+.vs-switch i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #159c5d;
+}
+.vs-switch i[data-kind="alipay"] {
+  background: #276ee3;
+}
+.vs-code,
+.vs-placeholder {
+  background: #fff;
+  max-width: 258px;
+  margin: 16px auto 12px;
+  border: 1px solid #ebdfd7;
+  padding: 14px;
+  border-radius: 18px;
+}
+.vs-code img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(37dvh, 330px);
+  object-fit: contain;
+  -webkit-touch-callout: default;
+  user-select: auto;
+}
+.vs-body .vs-guide {
+  font-size: 13px;
+  margin: 6px auto 0;
+  max-width: 306px;
+}
+.vs-body .vs-placeholder {
+  margin: 24px auto;
+  min-height: 150px;
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+}
+.vs-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  margin-top: 11px;
+  font-size: 14px;
+}
+.vs-actions a {
+  color: #a23f13;
+  font-weight: 600;
+}
+.vs-actions button {
+  color: #725f59;
+}
+.vs-wait {
+  text-align: center;
+  padding: 60px 23px;
+}
+@media (max-width: 600px) {
+  .vs-dialog {
+    margin: auto auto 0;
+    border-radius: 26px 26px 0 0;
+  }
+  .vs-dialog .vs-body {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  .vs-card {
+    padding: 18px 16px;
+  }
+  .vs-card p {
+    font-size: 13px;
+  }
+  .vs-card h2 {
+    font-size: 17px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .vs-trigger:hover,
+  .vs-actions a:hover,
+  .vs-actions button:hover {
+    text-decoration: underline;
+  }
+}

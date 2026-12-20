@@ -87,6 +87,8 @@ export default function AdminLoginPage() {
             <FormField label="邮箱">
               <Input
                 type="email"
+                name="email"
+                spellCheck={false}
                 autoComplete="email"
                 placeholder="请输入管理员邮箱"
                 value={email}
@@ -97,6 +99,7 @@ export default function AdminLoginPage() {
             <FormField label="密码">
               <Input
                 type="password"
+                name="password"
                 autoComplete="current-password"
                 placeholder="请输入管理员密码"
                 value={password}

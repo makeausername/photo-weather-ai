@@ -1775,8 +1775,13 @@
   border-bottom: 1px solid var(--pw-line);
   background: none;
 }
-.photo-app .pw-searchresults button:hover {
-  background: #f8ebd5;
+@media (hover: hover) and (pointer: fine) {
+  .photo-app .pw-searchresults button:hover {
+    background: #f8ebd5;
+  }
+  .photo-app .pw-coordinate-map .pw-map-marker:hover span {
+    display: block;
+  }
 }
 .photo-app .pw-searchresults span,
 .photo-app .pw-searchresults small {
@@ -2084,8 +2089,7 @@
   z-index: 2;
 }
 .photo-app .pw-coordinate-map .pw-map-marker[aria-pressed="true"] span,
-.photo-app .pw-coordinate-map .pw-map-marker:focus-visible span,
-.photo-app .pw-coordinate-map .pw-map-marker:hover span {
+.photo-app .pw-coordinate-map .pw-map-marker:focus-visible span {
   display: block;
 }
 .photo-app .pw-coordinate-grid {

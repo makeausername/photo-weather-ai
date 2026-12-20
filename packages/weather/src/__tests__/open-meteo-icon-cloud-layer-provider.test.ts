@@ -212,6 +212,24 @@ describe("OpenMeteoIconCloudLayerProvider", () => {
     });
   });
 
+  it("retains identical near-term hours when ICON pads a seven day request with nulls", () => {
+    const long = payload({ hours: 175 });
+    for (const [name, series] of Object.entries(long.hourly)) {
+      if (name !== "time") (series as unknown[]).fill(null, 169);
+    }
+    const hours = normalizeOpenMeteoIconCloudLayers(long, { forecastHours: 174 });
+    expect(hours).toHaveLength(169);
+    expect(hours.slice(0, 72)).toEqual(normalizeOpenMeteoIconCloudLayers(payload({ hours: 73 })));
+    expect(hours[168]?.precipitation).toBeNull();
+    expect(hours[168]?.windGust).toBeNull();
+  });
+
+  it("still rejects corrupted required fields inside a series", () => {
+    const data = payload({ hours: 6 });
+    (data.hourly.temperature_2m as unknown[])[2] = null;
+    expect(() => normalizeOpenMeteoIconCloudLayers(data)).toThrow(/temperature_2m/);
+  });
+
   it("returns unavailable evidence when the ICON cloud-layer request fails", async () => {
     const fetcher = vi.fn(async () => new Response("{}", { status: 503 }));
     const provider = new OpenMeteoIconCloudLayerProvider({

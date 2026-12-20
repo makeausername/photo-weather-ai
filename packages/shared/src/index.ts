@@ -1,3 +1,5 @@
+export * from "./support.js";
+export type * from "./admin-operations.js";
 export * from "./labels.js";
 export * from "./forecast-display-policy.js";
 export * from "./weather-thermodynamics.js";

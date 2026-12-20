@@ -321,26 +321,12 @@ describe("Terrain Core V1", () => {
     });
   });
 
-  it("builds seeded terrain profiles for core mountain photo spots", () => {
-    const huangshan = buildSpotTerrainProfile({
-      locationName: "黄山光明顶",
-      coordinate: { latitude: 30.1328, longitude: 118.171, system: "wgs84" },
-    });
-    const laojunshan = buildSpotTerrainProfile({
-      locationName: "老君山金顶",
-      coordinate: { latitude: 33.7852, longitude: 111.6402, system: "wgs84" },
-    });
-
-    expect(huangshan).toMatchObject({
-      elevationMeters: 1860,
-      elevationSource: "manual",
-      elevationConfidence: "high",
-      terrainType: "summit",
-      exposureType: "exposed",
-      viewingDirection: "panoramic",
-    });
-    expect(laojunshan.elevationMeters).toBe(2190);
-    expect(laojunshan.localReliefMeters).toBeGreaterThan(1200);
+  it("keeps exact demo coordinates unverified outside the mock provider",()=>{
+    for(const spot of knownSpots){
+      expect(buildSpotTerrainProfile({locationName:spot.name,coordinate:spot.coordinate})).toMatchObject({
+        elevationMeters:null,elevationSource:"unknown",terrainType:"unknown",localReliefMeters:null
+      });
+    }
   });
 
   it("does not invent precise elevation for unknown locations", async () => {
@@ -380,7 +366,7 @@ describe("Terrain Core V1", () => {
     expect(provider.getElevationForLocation).not.toHaveBeenCalled();
   });
 
-  it("uses seeded photo spot elevation before provider lookup", async () => {
+  it("queries the provider even at exact demo coordinates", async () => {
     const provider = {
       getElevationForLocation: vi.fn(async () => ({
         elevationMeters: 900,
@@ -394,10 +380,10 @@ describe("Terrain Core V1", () => {
       coordinate: knownSpots[0].coordinate,
     });
 
-    expect(result.elevationMeters).toBe(1860);
-    expect(result.elevationSource).toBe("manual");
-    expect(result.elevationConfidence).toBe("high");
-    expect(provider.getElevationForLocation).not.toHaveBeenCalled();
+    expect(result.elevationMeters).toBe(900);
+    expect(result.elevationSource).toBe("open_meteo_elevation");
+    expect(result.elevationConfidence).toBe("medium");
+    expect(provider.getElevationForLocation).toHaveBeenCalledOnce();
   });
 
   it("does not attach summit metadata when a broad seed match has conflicting low elevation", async () => {

@@ -208,10 +208,7 @@ export function normalizeOpenMeteoAirQuality(
     .map((timeValue, index): NormalizedAerosolReference => {
       const pm25 = nullableRounded(at(hourly, "pm2_5", index));
       const pm10 = nullableRounded(at(hourly, "pm10", index));
-      const aerosolOpticalDepth550 = nullableRounded(
-        at(hourly, "aerosol_optical_depth", index),
-        3,
-      );
+      const aerosolOpticalDepth550 = nullableRounded(at(hourly, "aerosol_optical_depth", index), 3);
       const dust = nullableRounded(at(hourly, "dust", index));
       const availableCount = [pm25, pm10, aerosolOpticalDepth550, dust].filter(
         (value) => value !== null,
@@ -262,7 +259,10 @@ function emptyAirQualityEnvelope(providerCode: string, fallbackObservedAt?: stri
   };
 }
 
-function airQualityRequestKey(request: OpenMeteoAirQualityRequest, defaultTimezone: string): string {
+function airQualityRequestKey(
+  request: OpenMeteoAirQualityRequest,
+  defaultTimezone: string,
+): string {
   return JSON.stringify({
     latitude: request.coordinates.latitude.toFixed(4),
     longitude: request.coordinates.longitude.toFixed(4),
@@ -290,11 +290,13 @@ function requestedForecastHours(value: number | undefined): number {
     return 72;
   }
 
-  return Math.min(240, Math.max(1, Math.round(value)));
+  // Weather requests include padding for rolling windows. The air-quality
+  // endpoint rejects the entire query when that padding takes it past 7 days.
+  return Math.min(7 * 24, Math.max(1, Math.round(value)));
 }
 
 function daysFromHours(hours: number): number {
-  return Math.min(10, Math.max(1, Math.ceil(hours / 24)));
+  return Math.ceil(hours / 24);
 }
 
 function formatCoordinate(value: number): string {
@@ -321,7 +323,10 @@ function parseJsonBody(text: string, latencyMs: number): Record<string, unknown>
   }
 }
 
-function normalizeOpenMeteoAirQualityError(error: unknown, latencyMs: number): WeatherProviderError {
+function normalizeOpenMeteoAirQualityError(
+  error: unknown,
+  latencyMs: number,
+): WeatherProviderError {
   if (error instanceof WeatherProviderError) {
     return error;
   }
@@ -376,10 +381,7 @@ function estimateAqiFromParticulate(pm25: number | null, pm10: number | null): n
   return Math.max(pm25Score, pm10Score);
 }
 
-function categoryFromParticulate(
-  pm25: number | null,
-  pm10: number | null,
-): AirQuality["category"] {
+function categoryFromParticulate(pm25: number | null, pm10: number | null): AirQuality["category"] {
   const aqi = estimateAqiFromParticulate(pm25, pm10);
   if (aqi === null) {
     return "good";

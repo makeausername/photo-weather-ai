@@ -1,227 +1,325 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Badge, Card, Table } from "../../../components/ui";
+import type { AdminOperations } from "@photo-weather/shared";
 import type { AdminAuditLog, SafeProviderConfig } from "../admin-api";
-import { useAdminHref, useAdminPreview, useAdminRequest } from "./admin-data-context";
-function formatDate(value: string) {
-  return new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
+import { useAdminHref, useAdminRequest } from "./admin-data-context";
+import { AdminIcon, type AdminIconName } from "./admin-icon";
+import { lastDay, periods, shanghai } from "./admin-operations";
+import { Resources, SampleStatus, useOperations } from "./admin-monitor";
+
+function Traffic({ data }: { data?: AdminOperations }) {
+  const [days, set] = useState(false);
+  const points = data ? periods(data, days) : [];
+  const total = points.reduce((n, p) => n + (p.value ?? 0), 0);
+  const max = Math.max(4, Math.ceil(Math.max(0, ...points.map((p) => p.value ?? 0)) / 4) * 4);
+  const line = points.flatMap(({ value }, i) =>
+    value === null ? [] : [{ x: (i * 500) / (points.length - 1), y: 130 - (130 * value) / max }],
+  );
+  const path = line.map(({ x, y }, i) => (i ? "L" : "M") + x + " " + y).join(" ");
+  return (
+    <section className="ops-card">
+      <div className="ops-title">
+        <h2>预报查询量</h2>
+        <div className="ops-tabs">
+          {[false, true].map((d) => (
+            <button key={String(d)} aria-pressed={days === d} onClick={() => set(d)}>
+              {d ? "7 天" : "24 小时"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {data && total > 0 ? (
+        <div className="ops-graph">
+          {line.length === 1 && (
+            <p className="ops-first-sample">
+              刚开始统计
+              <br />
+              下个{days ? "自然日" : "整点"}可对比趋势
+            </p>
+          )}
+          <svg
+            viewBox="0 0 500 130"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label={"该时段已记录 " + total + " 次预报请求"}
+          >
+            <defs>
+              <linearGradient id="ops-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="currentColor" stopOpacity=".25" />
+                <stop offset="1" stopColor="currentColor" stopOpacity=".02" />
+              </linearGradient>
+            </defs>
+            {[0, 1, 2, 3, 4].map((k) => (
+              <path
+                key={k}
+                d={"M0 " + 32.5 * k + "h500"}
+                stroke="var(--border)"
+                strokeDasharray="4 4"
+              />
+            ))}
+            <path fill="url(#ops-fill)" d={path + "V130H" + line[0]!.x + "Z"} />
+            <path
+              fill="none"
+              stroke="currentColor"
+              vectorEffect="non-scaling-stroke"
+              strokeWidth="2"
+              d={path}
+            />
+          </svg>
+          <div className="ops-y">
+            {[4, 3, 2, 1, 0].map((k) => (
+              <span key={k}>
+                {((max * k) / 4).toLocaleString("zh-CN", { notation: "compact" })}
+              </span>
+            ))}
+          </div>
+          <div className="ops-x">
+            {points.map(({ start, value, label }, i) => (
+              <span
+                key={start}
+                title={label + "　" + (value ?? "未采集")}
+                style={{ left: (100 * i) / (points.length - 1) + "%" }}
+              >
+                {value !== null && <i style={{ bottom: (100 * value) / max + "%" }} />}
+                {(days ? i % 2 === 0 : [0, 6, 12, 18, 23].includes(i)) && <small>{label}</small>}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="ops-blank">{data ? "尚无已完成的预报请求" : "暂无查询量数据"}</p>
+      )}
+      <p className="ops-meta">
+        {data
+          ? "采样期共 " + total.toLocaleString("zh-CN") + " 次，空白时段未采集。"
+          : "等待本实例的运行记录。"}
+      </p>
+    </section>
+  );
 }
+type Config = {
+  connected: boolean;
+  providers?: SafeProviderConfig[];
+  logs?: AdminAuditLog[];
+  observations?: number;
+};
 export function AdminDashboardClient() {
-  const request = useAdminRequest();
-  const preview = useAdminPreview();
-  const hrefFor = useAdminHref();
-  const [state, setState] = useState<{
-    loaded: boolean;
-    settingsOk: boolean;
-    providers: SafeProviderConfig[];
-    providersOk: boolean;
-    auditLogs: AdminAuditLog[];
-    auditOk: boolean;
-  }>({
-    loaded: false,
-    settingsOk: false,
-    providers: [],
-    providersOk: false,
-    auditLogs: [],
-    auditOk: false,
-  });
+  const href = useAdminHref(),
+    request = useAdminRequest();
+  const source = useOperations(),
+    { data, preview } = source;
+  const [config, save] = useState<Config>();
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController(),
+      options = { signal: controller.signal };
     void Promise.allSettled([
-      request<{ settings: unknown[] }>("/admin/settings"),
-      request<{ providers: SafeProviderConfig[] }>("/admin/providers"),
-      request<{ logs: AdminAuditLog[] }>("/admin/audit-logs?limit=5"),
-    ]).then(([settings, providers, audit]) => {
-      if (!cancelled)
-        setState({
-          loaded: true,
-          settingsOk: settings.status === "fulfilled",
-          providersOk: providers.status === "fulfilled",
-          providers: providers.status === "fulfilled" ? providers.value.providers : [],
-          auditOk: audit.status === "fulfilled",
-          auditLogs: audit.status === "fulfilled" ? audit.value.logs : [],
+      request("/admin/settings", options),
+      request<{ providers: SafeProviderConfig[] }>("/admin/providers", options),
+      request<{ logs: AdminAuditLog[] }>("/admin/audit-logs?limit=5", options),
+      request<{ overview: { totalObservedOutcomes: number } }>(
+        "/admin/calibration/overview",
+        options,
+      ),
+    ]).then(([settings, providers, audit, calibration]) => {
+      if (!controller.signal.aborted)
+        save({
+          connected: settings.status === "fulfilled",
+          providers: providers.status === "fulfilled" ? providers.value.providers : undefined,
+          logs: audit.status === "fulfilled" ? audit.value.logs : undefined,
+          observations:
+            calibration.status === "fulfilled"
+              ? calibration.value.overview.totalObservedOutcomes
+              : undefined,
         });
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [request]);
-  const weather = state.providers.filter(
+  const day = data ? lastDay(data) : [];
+  const weather = config?.providers?.filter(
     (p) => p.providerType === "weather" && ["qweather", "open_meteo"].includes(p.providerCode),
   );
-  const amap = state.providers.find((p) => p.providerType === "geo" && p.providerCode === "amap");
-  const metrics = [
-    {
-      title: "后台连接",
-      value: !state.loaded
-        ? "读取中"
-        : preview
-          ? "示例预览"
-          : state.settingsOk
-            ? "已连接"
-            : "读取失败",
-      note: preview ? "当前显示示例配置" : "配置接口与管理员权限",
-    },
-    {
-      title: "天气数据源",
-      value: state.providersOk
-        ? `${weather.filter((p) => p.enabled).length} / ${weather.length}`
-        : "—",
-      note: "已启用 / 已读取的天气服务",
-    },
-    {
-      title: "高德地图",
-      value: state.providersOk ? (amap ? (amap.enabled ? "已启用" : "未启用") : "未配置") : "—",
-      note: "仅配置开关，连接结果请单独测试",
-    },
+  const attention = day.filter((s) => s.attention);
+  const now = data?.sampledAt;
+  const localHour = now ? (new Date(now).getUTCHours() + 8) % 24 : null;
+  const greeting =
+    localHour === null
+      ? "你好"
+      : localHour < 6
+        ? "夜深了"
+        : localHour < 12
+          ? "上午好"
+          : localHour < 18
+            ? "下午好"
+            : "晚上好";
+  const metrics: [string, string | number, string, AdminIconName, string][] = [
+    [
+      "今日查询",
+      data ? periods(data, true).at(-1)?.value ?? 0 : "—",
+      "北京时间 · 已完成",
+      "chart",
+      "/admin/monitor",
+    ],
+    [
+      "预报成功率",
+      day.find((s) => s.key === "forecast")?.success ?? "—",
+      "近 24 个小时段",
+      "monitor",
+      "/admin/monitor",
+    ],
+    [
+      "地形剖面",
+      !data ? "—" : data.publicElevation ? "已开启" : "未开启",
+      "在线高程采样",
+      "mountain",
+      "/admin/terrain",
+    ],
+    ["观测标注", config?.observations ?? "—", "校准记录总数", "log", "/admin/calibration"],
   ];
+  const issues =
+    config &&
+    (!config.connected || !config.providers || !config.logs || config.observations == null);
   return (
-    <div className="grid gap-5">
-      {state.loaded && (!state.settingsOk || !state.providersOk || !state.auditOk) && (
+    <div className="ops-stack">
+      <section className="ops-hero">
+        <span>
+          {now ? shanghai(now, { month: "long", day: "numeric", weekday: "long" }) : "逐光天气"}
+        </span>
+        <h2>{greeting}，管理员</h2>
+        <p>
+          {preview
+            ? "本地只读预览"
+            : !data
+              ? source.failed
+                ? "运行数据暂时不可用"
+                : "正在读取运行数据…"
+              : attention.length
+                ? attention.length + " 个接口有失败或回退记录"
+                : day.some((r) => r.requests)
+                  ? "已采样的接口暂无异常记录"
+                  : "等待首个接口请求"}
+        </p>
+        <Link href={href(attention.length ? "/admin/monitor" : "/admin/terrain")}>
+          {attention.length ? "查看提醒" : "机位诊断"}
+          <AdminIcon name="next" />
+        </Link>
+      </section>
+      {issues && (
         <div role="status" className="aw-preview-notice">
           部分数据读取失败，请检查服务连接与管理员权限。
         </div>
       )}
-      <div className="aw-overview-metrics">
-        {metrics.map((item) => (
-          <Card key={item.title} className="p-4">
-            <p className="text-xs text-muted-foreground">{item.title}</p>
-            <p className="my-2 text-xl font-semibold tracking-tight">{item.value}</p>
-            <p className="text-[11px] leading-5 text-muted-foreground">{item.note}</p>
-          </Card>
+      <section className="ops-card ops-stats">
+        {metrics.map(([label, value, note, icon, path]) => (
+          <Link key={label} href={href(path)}>
+            <span>
+              <AdminIcon name={icon} />
+              {label}
+            </span>
+            <b>{value.toLocaleString("zh-CN")}</b>
+            <small>{note}</small>
+          </Link>
         ))}
+      </section>
+      <div className="ops-split">
+        <Traffic data={data} />
+        <Resources data={data} />
       </div>
-      <div className="aw-dashboard-services">
-        <Card className="p-4">
-          <div className="aw-section-title">
-            <div>
-              <h2>服务状态</h2>
-              <p>启用状态不代表连接成功，请在配置页测试。</p>
-            </div>
-            <Link className="aw-text-link" href={hrefFor("/admin/providers/weather")}>
-              天气配置 →
+      <div className="ops-split ops-lower">
+        <section className="ops-card">
+          <div className="ops-title">
+            <h2>天气数据源与地图</h2>
+            <Link href={href("/admin/monitor")}>
+              接口记录 <AdminIcon name="chevron" />
             </Link>
           </div>
-          {[
-            {
-              code: "qweather",
-              name: "和风天气",
-              note: "天气预报、实况与预警",
-              href: "/admin/providers/weather",
-            },
-            {
-              code: "open_meteo",
-              name: "Open-Meteo",
-              note: "多模型天气与海拔数据",
-              href: "/admin/providers/weather",
-            },
-            {
-              code: "amap",
-              name: "高德地图",
-              note: "地图底图、坐标与地点服务",
-              href: "/admin/providers/geo",
-            },
-          ].map((item) => {
-            const provider = state.providers.find((p) => p.providerCode === item.code);
+          {(
+            [
+              ["qweather", "和风天气", "实况与预警", "cloud"],
+              ["open_meteo", "Open-Meteo", "多模型天气与海拔数据", "monitor"],
+              ["amap", "高德地图", "地图底图与地点搜索", "map"],
+            ] as const
+          ).map(([code, label, note, icon]) => {
+            const p = config?.providers?.find((p) => p.providerCode === code);
             return (
-              <div className="aw-service-row" key={item.code}>
-                <div>
-                  <strong>{item.name}</strong>
-                  <p>{item.note}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge variant={provider?.enabled ? "success" : "muted"}>
-                    {!state.providersOk ? "未读取" : provider?.enabled ? "已启用" : "待配置"}
-                  </Badge>
-                  <Link className="aw-text-link" href={hrefFor(item.href)}>
-                    配置
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </Card>
-        <Card className="p-4">
-          <div className="aw-section-title">
-            <div>
-              <h2>开始配置</h2>
-              <p>接入数据后，即可检查前台预报。</p>
-            </div>
-          </div>
-          <div className="aw-setup-list">
-            {[
-              [
-                "/admin/providers/weather",
-                "连接天气数据",
-                "配置和风天气与 Open-Meteo，保存后测试连接。",
-              ],
-              [
-                "/admin/providers/geo",
-                "配置高德地图",
-                "填写 Web 服务和地图 JS 凭据，核对域名白名单。",
-              ],
-              ["/", "检查前台效果", "核对霞光、星空、云海地图和天气页面。"],
-            ].map(([href, title, note]) => (
-              <Link key={href} href={hrefFor(href!)}>
+              <Link
+                key={code}
+                className="ops-row"
+                href={href("/admin/providers/" + (code === "amap" ? "geo" : "weather"))}
+              >
+                <i>
+                  <AdminIcon name={icon} />
+                </i>
                 <span>
-                  <strong>{title}</strong>
+                  <strong>{label}</strong>
                   <small>{note}</small>
                 </span>
-                <span aria-hidden="true">→</span>
+                <em data-on={p?.enabled}>
+                  {!config?.providers ? "未读取" : !p ? "未配置" : p.enabled ? "已启用" : "未启用"}
+                </em>
+                <AdminIcon name="chevron" />
               </Link>
-            ))}
-          </div>
-        </Card>
-      </div>
-      <Card className="overflow-hidden">
-        <div className="aw-section-title mb-0 border-b border-border px-5 py-4">
-          <div>
+            );
+          })}
+          <p className="ops-meta">
+            {weather &&
+              "天气数据源已启用 " +
+                weather.filter((p) => p.enabled).length +
+                " / " +
+                weather.length +
+                "。"}
+            进入配置页可测试连接。
+          </p>
+        </section>
+        <section className="ops-card">
+          <div className="ops-title">
             <h2>最近操作</h2>
-            <p>配置变更与后台任务记录。</p>
+            <Link href={href("/admin/audit")}>
+              全部日志 <AdminIcon name="chevron" />
+            </Link>
           </div>
-          <Link className="aw-text-link" href={hrefFor("/admin/audit")}>
-            查看全部 →
-          </Link>
-        </div>
-        {state.auditLogs.length > 0 ? (
-          <Table>
-            <thead className="bg-muted text-xs font-semibold text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2.5">时间</th>
-                <th className="px-3 py-2.5">操作</th>
-                <th className="px-3 py-2.5">对象</th>
-                <th className="px-3 py-2.5">操作者</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {state.auditLogs.map((log) => (
-                <tr key={log.id}>
-                  <td className="px-3 py-2.5 text-card-foreground">{formatDate(log.createdAt)}</td>
-                  <td className="px-3 py-2.5 font-medium">{log.actionLabel}</td>
-                  <td className="px-3 py-2.5 text-muted-foreground">
-                    <span className="font-medium text-card-foreground">{log.targetLabel}</span>
-                    {log.targetSummary ? (
-                      <span className="block text-xs">{log.targetSummary}</span>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2.5 text-muted-foreground">{log.actorLabel}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : (
-          <div className="aw-empty">
-            {!state.loaded
-              ? "正在读取操作记录…"
-              : preview
-                ? "预览暂无操作记录"
-                : state.auditOk
+          {config?.logs?.length ? (
+            config.logs.map((log) => (
+              <Link key={log.id} href={href("/admin/audit")} className="ops-row">
+                <span>
+                  <strong>{log.actionLabel}</strong>
+                  <small>
+                    {log.targetLabel} {log.targetSummary} · {log.actorLabel}
+                  </small>
+                </span>
+                <small>
+                  {shanghai(Date.parse(log.createdAt), {
+                    month: "numeric",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </small>
+              </Link>
+            ))
+          ) : (
+            <p className="aw-empty">
+              {!config
+                ? "正在读取操作记录…"
+                : config.logs
                   ? "暂无操作记录，保存配置后会显示在这里。"
                   : "日志读取失败"}
-          </div>
-        )}
-      </Card>
+            </p>
+          )}
+          <Link className="ops-row" href={href("/admin/settings")}>
+            网站设置{" "}
+            <em data-on={config?.connected}>
+              {!config ? "读取中…" : config.connected ? "已连接" : "读取失败"}
+            </em>
+            <AdminIcon name="chevron" />
+          </Link>
+          <Link className="ops-row" href="/">
+            检查前台效果
+            <AdminIcon name="next" />
+          </Link>
+        </section>
+      </div>
+      <SampleStatus source={source} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
 import {
   buildSpotTerrainProfile,
   resolveSeedTerrainProfile,
+  terrainProfileSeeds,
   terrainSeedMatchesElevation,
   type TerrainProfileSeed,
 } from "./spot-terrain-profiles.js";
@@ -31,24 +32,23 @@ export function buildMockTerrainAnalysis(input: TerrainAnalysisInput): TerrainAn
   validateTerrainCoordinates(input.coordinate);
 
   const spotProfile = buildSpotTerrainProfile(input);
-  const resolvedSeed = resolveSeedTerrainProfile(input);
+  // Explicit demos can select a named fixture, never a substring or a nearby summit.
+  const resolvedSeed =
+    terrainProfileSeeds.find((seed) => seed.names.includes(input.locationName?.trim() ?? "")) ??
+    resolveSeedTerrainProfile(input);
   const seed =
     resolvedSeed && terrainSeedMatchesElevation(resolvedSeed, spotProfile.elevationMeters)
       ? resolvedSeed
       : undefined;
   const terrainProfile = seed
     ? buildSeededTerrainProfile(seed, input)
-    : buildUnknownTerrainProfile(input);
-  const horizonProfile = seed ? buildSeededHorizonProfile(seed, input) : buildUnknownHorizonProfile();
+    : buildPointTerrainProfile(input);
+  const horizonProfile = seed
+    ? buildSeededHorizonProfile(seed, input)
+    : buildUnknownHorizonProfile();
 
   return {
-    terrainProfile: {
-      ...terrainProfile,
-      ...spotProfile,
-      locationElevation: terrainProfile.locationElevation,
-      elevationMeters: spotProfile.elevationMeters,
-      terrainNoteZh: terrainProfile.terrainNoteZh,
-    },
+    terrainProfile,
     horizonProfile,
     dataSource: mockTerrainDataSource,
     dataSourceLabelZh: mockTerrainDataSourceLabelZh,
@@ -156,7 +156,7 @@ function buildSeededTerrainProfile(
   };
 }
 
-function buildUnknownTerrainProfile(input: TerrainAnalysisInput): TerrainProfile {
+export function buildPointTerrainProfile(input: TerrainAnalysisInput): TerrainProfile {
   const spotProfile = buildSpotTerrainProfile(input);
   const elevation = spotProfile.elevationMeters;
   const note =
@@ -227,7 +227,7 @@ function buildSeededHorizonProfile(
   };
 }
 
-function buildUnknownHorizonProfile(): HorizonProfile {
+export function buildUnknownHorizonProfile(): HorizonProfile {
   return {
     directionSamples: [],
     blockedDirectionsZh: [],

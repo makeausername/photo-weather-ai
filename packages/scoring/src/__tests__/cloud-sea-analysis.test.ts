@@ -17,8 +17,9 @@ const query: ForecastQueryInput = {
   source: "local_photo_spot",
   latitudeGcj02: 30.13254,
   longitudeGcj02: 118.16876,
-  latitudeWgs84: 30.13012,
-  longitudeWgs84: 118.16389,
+  // Use the exact high-mountain fixture instead of proximity matching.
+  latitudeWgs84: 30.1328,
+  longitudeWgs84: 118.171,
   horizon: "48h",
   target: "cloud_sea",
   locationId: "location-generic-high-mountain",

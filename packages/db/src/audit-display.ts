@@ -68,6 +68,7 @@ const actionLabels: Record<string, string> = {
   "storage_test.delete": "删除对象存储测试文件",
   "storage_test.upload": "对象存储测试上传",
   "system_setting.update": "更新系统设置",
+  "support.update": "更新自愿支持设置",
 };
 
 const providerLabels: Record<string, string> = {

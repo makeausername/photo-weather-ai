@@ -128,7 +128,7 @@ export const forecastQueryInputSchema = z.object({
   horizon: forecastHorizonSchema,
   target: forecastTargetSchema,
   timezone: z.string().trim().min(1).max(80).optional(),
-  elevationMeters: z.number().finite().nullable().optional(),
+  elevationMeters: z.number().finite().min(-500).max(9000).nullable().optional(),
   elevationSource: elevationSourceSchema.optional(),
   elevationConfidence: elevationConfidenceSchema.optional(),
   locationId: z.string().trim().min(1).max(120).optional(),

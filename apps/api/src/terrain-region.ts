@@ -8,33 +8,7 @@ export function applyTerrainRegion(
 ): TerrainProfileSummary {
   const cleanProfile = { ...profile } as TerrainProfileSummary & { samples?: unknown };
   delete cleanProfile.samples;
-  const usable =
-    region?.available === true &&
-    [
-      region.elevationMeters,
-      region.minElevation1km,
-      region.minElevation3km,
-      region.minElevation5km,
-      region.maxElevation5km,
-      region.avgElevation5km,
-    ].every(
-      (value) =>
-        typeof value === "number" && Number.isFinite(value) && value >= -500 && value <= 9000,
-    ) &&
-    region.sampleCount >= 4 &&
-    region.validSampleCount <= region.sampleCount &&
-    region.validSampleCount / region.sampleCount >= 0.95 &&
-    region.minElevation5km! <= region.minElevation3km! &&
-    region.minElevation3km! <= region.minElevation1km! &&
-    region.minElevation1km! <= region.maxElevation5km! &&
-    region.avgElevation5km! >= region.minElevation5km! &&
-    region.avgElevation5km! <= region.maxElevation5km! &&
-    region.elevationMeters! >= region.minElevation5km! - 100 &&
-    region.elevationMeters! <= region.maxElevation5km! + 100 &&
-    // Point providers and DEMs differ in resolution. A gross mismatch is not
-    // a reliable basis for cloud-layer or observer-relative relief decisions.
-    (profile.elevationMeters === null ||
-      Math.abs(profile.elevationMeters - region.elevationMeters!) <= 500);
+  const usable = usableRegion(region, profile.elevationMeters);
   const min = usable ? region!.minElevation5km! : null;
   const max = usable ? region!.maxElevation5km! : null;
   // Preserve the point elevation already used for weather correction.
@@ -72,4 +46,39 @@ export function applyTerrainRegion(
     valleyDirectionZh: undefined,
     ridgeDirectionZh: undefined,
   };
+}
+
+export function usableRegion(
+  region: AstroServiceTerrainRegion | null | undefined,
+  pointElevation: number | null = null,
+): boolean {
+  return (
+    region?.available === true &&
+    [
+      region.elevationMeters,
+      region.minElevation1km,
+      region.minElevation3km,
+      region.minElevation5km,
+      region.maxElevation5km,
+      region.avgElevation5km,
+    ].every(
+      (value) =>
+        typeof value === "number" && Number.isFinite(value) && value >= -500 && value <= 9000,
+    ) &&
+    Number.isInteger(region.sampleCount) &&
+    Number.isInteger(region.validSampleCount) &&
+    region.sampleCount >= 4 &&
+    region.validSampleCount <= region.sampleCount &&
+    region.validSampleCount / region.sampleCount >= 0.95 &&
+    region.minElevation5km! <= region.minElevation3km! &&
+    region.minElevation3km! <= region.minElevation1km! &&
+    region.minElevation1km! <= region.maxElevation5km! &&
+    region.avgElevation5km! >= region.minElevation5km! &&
+    region.avgElevation5km! <= region.maxElevation5km! &&
+    region.elevationMeters! >= region.minElevation5km! - 100 &&
+    region.elevationMeters! <= region.maxElevation5km! + 100 &&
+    // Point providers and DEMs differ in resolution. A gross mismatch is not
+    // a reliable basis for cloud-layer or observer-relative relief decisions.
+    (pointElevation === null || Math.abs(pointElevation - region.elevationMeters!) <= 500)
+  );
 }

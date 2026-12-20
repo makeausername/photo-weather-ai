@@ -330,6 +330,31 @@ model RolePermission {
   @@map("role_permissions")
 }
 
+model SupportConfig {
+  id         Int      @id
+  revision   Int
+  enabled    Boolean
+  title      String
+  thanks     String
+  placements String[]
+  wechat     String?
+  alipay     String?
+
+  @@map("support_config")
+}
+
+model SupportDay {
+  day         String
+  placement   String
+  views       Int    @default(0)
+  opens       Int    @default(0)
+  wechatSaves Int    @default(0) @map("wechat_saves")
+  alipaySaves Int    @default(0) @map("alipay_saves")
+
+  @@id([day, placement])
+  @@map("support_days")
+}
+
 model SystemSetting {
   id          String           @id @default(cuid())
   key         String           @unique

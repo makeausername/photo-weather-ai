@@ -1,3 +1,5 @@
+import type { PrismaClient } from "@prisma/client";
+
 export type JsonPrimitive = string | number | boolean | null;
 
 export type JsonObject = {
@@ -563,6 +565,8 @@ export type TerrainElevationCacheRecord = {
 };
 
 export type DatabaseClient = {
+  readonly supportConfig?: PrismaClient["supportConfig"];
+  readonly supportDay?: PrismaClient["supportDay"];
   readonly $transaction?: <TResult>(
     operation: (client: DatabaseClient) => Promise<TResult>,
   ) => Promise<TResult>;

@@ -123,11 +123,25 @@ function adminSession(accessToken = "paid-access-token"): AdminAuthSession {
 describe("forecast request client", () => {
   it("does not revive cached weather when a free-page refresh rejects stale fallback", async () => {
     const query = { ...baseQuery, name: "configuration-change" };
-    await requestForecastCalculation(query, { fetcher: vi.fn().mockResolvedValue(jsonResponse(resultForTarget("general"))) as unknown as typeof fetch, useSessionStorage: false });
-    await expect(requestForecastCalculation(query, {
-      fetcher: vi.fn().mockResolvedValue(jsonResponse({ message: "真实天气数据证据不足" }, 503)) as unknown as typeof fetch,
-      forceRefresh: true, allowStaleFallback: false, retryCount: 0, useSessionStorage: false,
-    })).rejects.toMatchObject({ status: 503 });
+    await requestForecastCalculation(query, {
+      fetcher: vi
+        .fn()
+        .mockResolvedValue(jsonResponse(resultForTarget("general"))) as unknown as typeof fetch,
+      useSessionStorage: false,
+    });
+    await expect(
+      requestForecastCalculation(query, {
+        fetcher: vi
+          .fn()
+          .mockResolvedValue(
+            jsonResponse({ message: "真实天气数据证据不足" }, 503),
+          ) as unknown as typeof fetch,
+        forceRefresh: true,
+        allowStaleFallback: false,
+        retryCount: 0,
+        useSessionStorage: false,
+      }),
+    ).rejects.toMatchObject({ status: 503 });
   });
   it("ends a stalled network request at the deadline with a visible timeout error", async () => {
     vi.useFakeTimers();
@@ -635,14 +649,14 @@ describe("forecast request client", () => {
 
     const currentKey = sessionStorage
       .dumpKeys()
-      .find((key) => key.startsWith("photo_weather_forecast_calculation:v11:"));
+      .find((key) => key.startsWith("photo_weather_forecast_calculation:v13:"));
     expect(currentKey).toBeDefined();
     const currentRecord = sessionStorage.getItem(currentKey!);
     expect(currentRecord).not.toBeNull();
     sessionStorage.removeItem(currentKey!);
     sessionStorage.setItem(
-      currentKey!.replace(":v11:", ":v8:"),
-      currentRecord!.replace('"version":11', '"version":8'),
+      currentKey!.replace(":v13:", ":v8:"),
+      currentRecord!.replace('"version":13', '"version":8'),
     );
     clearForecastRequestClientCachesForTest();
 
@@ -694,9 +708,15 @@ describe("forecast request client", () => {
 describe("retired paid forecast errors", () => {
   it("does not relay legacy purchase copy from calculation endpoints", async () => {
     const { normalizeForecastApiError } = await import("./forecast-request-client");
-    const error = await normalizeForecastApiError(new Response(JSON.stringify({
-      error: "upgrade_required", message: "开通会员后查看完整预报",
-    }), { status: 403 }));
+    const error = await normalizeForecastApiError(
+      new Response(
+        JSON.stringify({
+          error: "upgrade_required",
+          message: "开通会员后查看完整预报",
+        }),
+        { status: 403 },
+      ),
+    );
     expect(error.code).toBe("upgrade_required");
     expect(error.publicMessage).toContain("免费开放");
     expect(error.publicMessage).not.toMatch(/会员|套餐|注册|付费/);

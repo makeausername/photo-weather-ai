@@ -1,0 +1,772 @@
+#zg-sky {
+  margin: 0 0 22px;
+  width: 100%;
+  min-width: 0;
+  --ink: #332d27;
+  --paper: #fffdf8;
+  --cream: #f5f1e9;
+  --line: #e8e1d6;
+  --sub: #716b64;
+  --sun: #ca5b1f;
+  --active: #fff0dd;
+  --orange: #ff934d;
+  --on: #fff9f0;
+  --glass: #10182bd1;
+  --mut: #dce2ee;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    14px/1.45 "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  container-type: inline-size;
+  isolation: isolate;
+}
+#zg-sky * {
+  box-sizing: border-box;
+}
+#zg-sky [hidden] {
+  display: none !important;
+}
+#zg-sky button,
+#zg-sky select {
+  font: inherit;
+  color: inherit;
+  border: none;
+  margin: 0;
+  background: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+#zg-sky svg {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#zg-sky .bar,
+#zg-sky .group,
+#zg-sky .ctrl,
+#zg-sky .read,
+#zg-sky .instruments,
+#zg-sky .tools,
+#zg-sky .bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#zg-sky .bar {
+  padding: 14px 20px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#zg-sky .day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--cream);
+  padding: 0 10px;
+  border-radius: 10px;
+}
+#zg-sky .day input {
+  appearance: none;
+  padding: 0 4px;
+  color: var(--ink);
+}
+#zg-sky option {
+  background: var(--paper);
+  color: var(--ink);
+}
+#zg-sky .stage {
+  position: relative;
+  height: clamp(390px, 47cqw, 615px);
+  background: #0a1228;
+  color: var(--on);
+  overflow: hidden;
+}
+#zg-sky .stage.tall {
+  height: clamp(500px, 69cqw, 840px);
+}
+#zg-sky .view {
+  display: block;
+  touch-action: pan-y pinch-zoom;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+}
+#zg-sky .view:active {
+  cursor: grabbing;
+}
+#zg-sky .stage button {
+  background: var(--glass);
+  color: var(--on);
+  border: 1px solid #ffffff36;
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  border-radius: 10px;
+  min-height: 38px;
+}
+#zg-sky .stage button[aria-pressed="true"] {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+#zg-sky .instruments {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  gap: 7px;
+}
+#zg-sky .loc {
+  position: absolute;
+  left: 19px;
+  top: 16px;
+  pointer-events: none;
+  text-shadow: 0 1px 5px #0b1023;
+}
+#zg-sky .loc .group {
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 600;
+}
+#zg-sky .loc small {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.1px;
+  color: var(--mut);
+  margin-top: 4px;
+}
+#zg-sky .bottom {
+  position: absolute;
+  inset: auto 18px 14px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+#zg-sky .bottom button {
+  pointer-events: auto;
+}
+#zg-sky .read {
+  gap: 22px;
+  align-items: center;
+}
+#zg-sky .read small {
+  display: block;
+  color: var(--mut);
+  font-size: 11.5px;
+  margin-bottom: 2px;
+}
+#zg-sky .read b {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+#zg-sky #zg-time {
+  font:
+    500 34px/1.2 "Segoe UI",
+    sans-serif;
+  letter-spacing: -0.7px;
+  font-variant-numeric: tabular-nums;
+}
+#zg-sky .timewrap {
+  padding-right: 20px;
+  border-right: 1px solid #ffffff38;
+}
+#zg-sky .read > div {
+  white-space: nowrap;
+}
+#zg-sky #zg-camera {
+  padding-left: 7px;
+  border-radius: 9px;
+}
+#zg-sky .layers label {
+  min-height: 44px;
+}
+
+#zg-sky .stage .layers {
+  position: absolute;
+  top: 62px;
+  right: 15px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: #111c30;
+  color: #faf8f5;
+  box-shadow: 0 8px 22px #0004;
+  min-width: 160px;
+}
+#zg-sky .layers label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 17px;
+  min-height: 40px;
+}
+#zg-sky .layers input {
+  accent-color: #f8863c;
+  width: 18px;
+  height: 18px;
+}
+#zg-sky .ctrl {
+  padding: 17px 23px 12px 18px;
+  gap: 22px;
+}
+#zg-sky #zg-play {
+  border-radius: 50%;
+  background: #ed762d;
+  color: #fff;
+  width: 45px;
+  height: 45px;
+  flex: none;
+  box-shadow: 0 4px 12px #bf531a26;
+}
+
+#zg-sky #zg-play svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+  stroke-width: 1;
+}
+#zg-sky .track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 65px;
+  margin: 0 7px;
+}
+
+#zg-sky .track:focus-within {
+  outline: 2px solid var(--sun);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+#zg-sky .ticks {
+  position: relative;
+  color: var(--sub);
+  font-size: 11px;
+  line-height: 20px;
+}
+#zg-sky .ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#zg-sky .ticks .now {
+  color: var(--sun);
+  font-weight: 700;
+}
+#zg-sky .tools {
+  justify-content: space-between;
+  padding: 11px 17px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#zg-sky .tools .group {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#zg-sky .tools button,
+#zg-sky .tools select {
+  font-size: 13px;
+}
+#zg-sky .tools button[aria-pressed="true"],
+#zg-sky .tools .shot {
+  background: var(--active);
+  color: var(--sun);
+  font-weight: 600;
+}
+#zg-sky .tools select {
+  max-width: 143px;
+  padding: 0 4px;
+}
+#zg-sky .weather {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--sub);
+  font-size: 12px;
+}
+#zg-sky .weather span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#zg-sky .note {
+  font-size: 11px;
+  color: var(--sub);
+  background: var(--cream);
+  padding: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+#zg-sky.red {
+  --ink: #ef897d;
+  --paper: #1f0908;
+  --sub: #c56c64;
+  --cream: #321211;
+  --line: #67221c;
+  --active: #531712;
+  --sun: #ff7667;
+  --on: #ff8a78;
+  --glass: #240806ed;
+  --mut: #df6e61;
+  --orange: #ef664a;
+}
+#zg-sky.red .view,
+#zg-sky.red .track {
+  filter: grayscale(1) sepia(1) saturate(5) hue-rotate(315deg) brightness(0.75);
+}
+#zg-sky.red #zg-play,
+#zg-sky.red .stage .layers {
+  background: #53100a;
+  color: var(--on);
+}
+#zg-sky.red .layers input {
+  accent-color: #b83124;
+}
+@container (max-width:850px) {
+  #zg-sky .bar {
+    padding: 10px 12px;
+  }
+  #zg-sky .stage {
+    height: 400px;
+  }
+  #zg-sky .tools {
+    padding: 9px 10px;
+    justify-content: center;
+  }
+  #zg-sky .tools .group {
+    justify-content: center;
+  }
+  #zg-sky .weather {
+    flex-basis: 100%;
+    justify-content: center;
+    gap: 22px;
+  }
+  #zg-sky .read {
+    gap: 14px;
+  }
+  #zg-sky .read b {
+    font-size: 15px;
+  }
+  #zg-sky .timewrap {
+    padding-right: 13px;
+  }
+  #zg-sky .loc {
+    left: 12px;
+    top: 11px;
+  }
+  #zg-sky .instruments {
+    right: 10px;
+    top: 10px;
+  }
+  #zg-sky .bottom {
+    inset: auto 12px 12px;
+  }
+  #zg-sky .ctrl {
+    padding: 12px 12px 6px;
+    gap: 15px;
+  }
+  #zg-sky .note {
+    justify-content: center;
+    padding: 8px 12px;
+  }
+  #zg-sky .ticks span:nth-child(even) {
+    display: none;
+  }
+}
+@container (max-width:345px) {
+  #zg-sky .bar .help {
+    display: none;
+  }
+  #zg-sky .bar .day {
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 710px) and (max-width: 600px) {
+  #zg-sky .stage:not(.tall) {
+    height: clamp(242px, 38svh, 268px);
+  }
+  #zg-sky .stage .tilt {
+    top: 48%;
+  }
+}
+@container (max-width:570px) {
+  #zg-sky .bar .group {
+    gap: 5px;
+  }
+
+  #zg-sky .desktop,
+  #zg-sky .day > svg:first-child {
+    display: none;
+  }
+  #zg-sky .day {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  #zg-sky .day input {
+    height: 38px;
+  }
+  #zg-sky .stage {
+    height: 390px;
+  }
+  #zg-sky .stage button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 10px;
+  }
+  #zg-sky .read {
+    gap: 10px;
+    flex: 1;
+    justify-content: space-around;
+  }
+  #zg-sky .read small {
+    font-size: 11px;
+  }
+  #zg-sky #zg-time {
+    font-size: 25px;
+  }
+  #zg-sky .timewrap {
+    padding-right: 9px;
+  }
+  #zg-sky .bottom {
+    gap: 5px;
+    inset: auto 8px 11px;
+  }
+  #zg-sky .tools button,
+  #zg-sky .tools select {
+    min-height: 44px;
+    font-size: 12px;
+    padding: 0 7px;
+    gap: 4px;
+  }
+  #zg-sky .tools .group {
+    gap: 2px;
+  }
+  #zg-sky .tools {
+    gap: 4px;
+    padding: 6px 3px 11px;
+  }
+  #zg-sky .stage .layers {
+    top: 60px;
+  }
+  #zg-sky .weather {
+    gap: 11px;
+  }
+  #zg-sky .note {
+    font-size: 10.5px;
+  }
+}
+
+#zg-sky .bar {
+  gap: 9px;
+  padding: 11px 16px;
+}
+#zg-sky .bar .group {
+  flex-wrap: wrap;
+}
+#zg-sky .bar h2 {
+  font-size: 17px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#zg-sky .bar h2 svg {
+  color: var(--sun);
+}
+#zg-sky .day input {
+  border: none;
+  background: transparent;
+  font: inherit;
+  max-width: 147px;
+  min-width: 0;
+  height: 40px;
+  cursor: pointer;
+}
+#zg-sky .day {
+  min-height: 42px;
+  color: var(--ink);
+}
+#zg-sky .help {
+  font-size: 12px;
+  color: var(--sub);
+}
+#zg-sky .loc {
+  max-width: 27%;
+}
+#zg-sky .loc strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#zg-sky .layers {
+  z-index: 2;
+}
+#zg-sky .note a {
+  text-decoration: underline;
+  color: inherit;
+}
+#zg-sky .note {
+  font-size: 12px;
+  line-height: 1.65;
+}
+#zg-sky .track {
+  height: 65px;
+}
+
+#zg-sky .track input {
+  padding: 0;
+  border: 0;
+  max-width: none;
+  z-index: 1;
+  position: absolute;
+  width: calc(100% + 18px);
+  height: 50px;
+  margin: 0;
+  left: -9px;
+  top: -2px;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+#zg-sky .track input::-webkit-slider-thumb {
+  appearance: none;
+  background: var(--paper);
+  border: 3px solid var(--sun);
+  height: 18px;
+  width: 18px;
+  border-radius: 50%;
+}
+#zg-sky .track input::-moz-range-thumb {
+  background: var(--paper);
+  border: 3px solid var(--sun);
+  height: 13px;
+  width: 13px;
+  border-radius: 50%;
+}
+#zg-sky .track .rail {
+  position: absolute;
+  top: 21px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--line);
+  border-radius: 5px;
+}
+#zg-sky .track .rail div {
+  height: 100%;
+  background: var(--orange);
+}
+#zg-sky .ticks {
+  top: 38px;
+}
+#zg-sky .bars {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: end;
+  height: 19px;
+  gap: 2px;
+}
+#zg-sky .bars i {
+  flex: 1;
+  background: #97b2cf;
+  border-radius: 2px 2px 0 0;
+  min-width: 0;
+}
+#zg-sky .weather {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+#zg-sky .tools .weather {
+  justify-content: center;
+}
+#zg-sky .tools #zg-camera {
+  padding: 0 4px;
+}
+#zg-sky .stage:focus-within .view:focus-visible {
+  outline: 2px solid #ff934d;
+  outline-offset: -4px;
+}
+#zg-sky .stage .tilt {
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transform: translateY(-50%);
+}
+#zg-sky .tilt button {
+  background: #0d142b66;
+  border-color: #ffffff30;
+}
+#zg-sky .angle {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--mut);
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+#zg-sky .return {
+  color: var(--sun);
+  background: var(--active);
+}
+#zg-sky.red .bars i {
+  background: #903836;
+}
+#zg-sky.red input {
+  color-scheme: dark;
+}
+#zg-sky .note a {
+  white-space: nowrap;
+}
+@container (max-width:480px) {
+  #zg-sky .ticks span:not(:nth-child(4n + 1)) {
+    display: none;
+  }
+}
+@container (max-width:570px) {
+  #zg-sky .bar {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  #zg-sky .bar .group {
+    gap: 4px;
+  }
+  #zg-sky .bar h2 {
+    font-size: 15px;
+  }
+  #zg-sky .loc {
+    max-width: 60%;
+  }
+  #zg-sky .weather {
+    padding: 3px 6px;
+  }
+  #zg-sky .stage .tilt {
+    right: 6px;
+    top: 58%;
+  }
+  #zg-sky .tools button,
+  #zg-sky .tools select {
+    padding: 0 5px;
+  }
+  #zg-sky .note {
+    justify-content: flex-start;
+  }
+  #zg-sky .day input {
+    font-size: 16px;
+  }
+  #zg-sky .read {
+    gap: 5px;
+  }
+  #zg-sky .read b {
+    font-size: 13px;
+  }
+  #zg-sky .ctrl {
+    padding: 11px 18px 1px 10px;
+  }
+  #zg-sky .timewrap {
+    padding-right: 6px;
+  }
+  #zg-sky .instruments .expand {
+    display: inline-flex;
+  }
+  #zg-sky .stage .tilt button {
+    min-width: 38px;
+    padding: 0 7px;
+  }
+}
+@container (max-width:365px) {
+  #zg-sky .stage .tilt button {
+    min-width: 36px;
+  }
+  #zg-sky .loc small {
+    font-size: 10px;
+  }
+  #zg-sky .bar h2 svg {
+    display: none;
+  }
+  #zg-sky .bottom {
+    gap: 1px;
+  }
+  #zg-sky .bottom button {
+    padding: 0 6px;
+  }
+  #zg-sky #zg-time {
+    font-size: 22px;
+  }
+  #zg-sky .ticks span {
+    font-size: 10px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  #zg-sky button:hover,
+  #zg-sky select:hover {
+    background-color: var(--cream);
+  }
+  #zg-sky .stage button:hover {
+    background: var(--active);
+    color: var(--orange);
+    border-color: var(--orange);
+  }
+  #zg-sky #zg-play:hover {
+    background: #d7631b;
+  }
+}
+#zg-sky .sky-custom {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+}
+#zg-sky .bar .group {
+  flex-wrap: wrap;
+}
+#zg-sky .stage .tilt button {
+  min-width: 44px;
+}
+#zg-sky .day input,
+#zg-sky select {
+  font-size: 16px;
+  min-height: 44px;
+}
+@container (max-width:570px) {
+  #zg-sky .stage:not(.tall) {
+    height: clamp(278px, 41svh, 390px);
+  }
+  #zg-sky .bar .group {
+    min-width: 0;
+  }
+  #zg-sky .stage .tilt {
+    top: 49%;
+  }
+  #zg-sky .angle {
+    bottom: 67px;
+  }
+}

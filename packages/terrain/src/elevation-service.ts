@@ -3,10 +3,8 @@ import type {
   ElevationSource,
   SpotTerrainProfile,
 } from "@photo-weather/shared";
-import {
-  buildSpotTerrainProfile,
-  terrainSeedMatchesElevation,
-} from "./spot-terrain-profiles.js";
+import { buildSpotTerrainProfile, terrainSeedMatchesElevation } from "./spot-terrain-profiles.js";
+import { validateTerrainCoordinates } from "./calculations.js";
 import type { TerrainAnalysisInput } from "./types.js";
 
 const defaultKnownElevationTtlMs = 30 * 24 * 60 * 60 * 1000;
@@ -93,6 +91,7 @@ export class TerrainElevationService {
   }
 
   async getElevationForLocation(input: TerrainAnalysisInput): Promise<ElevationEnrichmentResult> {
+    validateTerrainCoordinates(input.coordinate);
     const baseProfile = buildSpotTerrainProfile(input);
     const cacheKey = elevationCacheKey(input);
     const knownInputElevation = resolveKnownInputElevation(input, baseProfile);
@@ -107,7 +106,7 @@ export class TerrainElevationService {
         elevationConfidence: knownInputElevation.elevationConfidence,
         reasonZh: knownInputElevation.reasonZh,
       });
-      await this.writeCache(result, input);
+      // Request-specific overrides are not evidence for future visitors.
       return result;
     }
 
@@ -121,9 +120,7 @@ export class TerrainElevationService {
         elevationSource: cached.elevationSource,
         elevationConfidence: cached.elevationConfidence,
         reasonZh:
-          cached.elevationMeters === null
-            ? "使用缓存的未知海拔状态。"
-            : "使用缓存的坐标海拔。",
+          cached.elevationMeters === null ? "使用缓存的未知海拔状态。" : "使用缓存的坐标海拔。",
       });
     }
 
@@ -158,14 +155,22 @@ export class TerrainElevationService {
       elevationConfidence: "low",
       reasonZh: "当前地点没有可用海拔资料。",
     });
-    await this.writeCache(unknown, input);
+    // A transient provider error should be retried on the next request.
+    if (!this.provider) await this.writeCache(unknown, input);
     return unknown;
   }
 
   private async readUsableCache(cacheKey: string): Promise<ElevationCacheEntry | null> {
     try {
       const cached = await this.cacheStore.get(cacheKey);
-      if (!cached || cached.expiresAt <= this.now()) {
+      if (
+        !cached ||
+        !Number.isFinite(cached.expiresAt) ||
+        cached.expiresAt <= this.now() ||
+        cached.cacheKey !== cacheKey ||
+        pointKey(cached.latitudeWgs84, cached.longitudeWgs84) !== cacheKey ||
+        (cached.elevationMeters !== null && finiteElevation(cached.elevationMeters) === null)
+      ) {
         return null;
       }
       return cached;
@@ -197,7 +202,10 @@ export class TerrainElevationService {
 }
 
 export function elevationCacheKey(input: Pick<TerrainAnalysisInput, "coordinate">): string {
-  return `${roundCoordinate(input.coordinate.latitude)},${roundCoordinate(input.coordinate.longitude)}`;
+  return pointKey(input.coordinate.latitude, input.coordinate.longitude);
+}
+function pointKey(lat: number, lon: number) {
+  return "wgs84-v2:" + roundCoordinate(lat) + "," + roundCoordinate(lon);
 }
 
 function buildResult(input: {
@@ -253,14 +261,12 @@ function stripIncompatibleSeedTerrain(profile: SpotTerrainProfile): SpotTerrainP
 function resolveKnownInputElevation(
   input: TerrainAnalysisInput,
   profile: SpotTerrainProfile,
-):
-  | {
-      readonly elevationMeters: number;
-      readonly elevationSource: ElevationSource;
-      readonly elevationConfidence: ElevationConfidence;
-      readonly reasonZh: string;
-    }
-  | null {
+): {
+  readonly elevationMeters: number;
+  readonly elevationSource: ElevationSource;
+  readonly elevationConfidence: ElevationConfidence;
+  readonly reasonZh: string;
+} | null {
   const inputElevation = finiteElevation(input.elevationMeters);
   if (inputElevation !== null && shouldTrustKnownElevation(inputElevation, input.elevationSource)) {
     return {
@@ -281,7 +287,7 @@ function resolveKnownInputElevation(
       elevationSource: profile.elevationSource === "unknown" ? "manual" : profile.elevationSource,
       elevationConfidence:
         profile.elevationConfidence === "low" ? "medium" : profile.elevationConfidence,
-      reasonZh: "使用人工维护或种子机位海拔。",
+      reasonZh: "使用与当前坐标一致的机位资料。",
     };
   }
 
@@ -303,7 +309,9 @@ function roundCoordinate(value: number): string {
 }
 
 function finiteElevation(value: number | null | undefined): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
+  return typeof value === "number" && Number.isFinite(value) && value >= -500 && value <= 9000
+    ? Math.round(value)
+    : null;
 }
 
 function isElevationServiceOptions(

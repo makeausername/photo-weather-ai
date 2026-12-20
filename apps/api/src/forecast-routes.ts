@@ -37,9 +37,11 @@ import {
   calculateForecast,
   flattenTerrainAnalysis,
 } from "@photo-weather/scoring";
-import { applyTerrainRegion } from "./terrain-region.js";
+import { applyTerrainRegion, usableRegion } from "./terrain-region.js";
+import { loadMountain, usePublicElevation } from "./mountain-profile.js";
 import {
-  MockTerrainProvider,
+  buildPointTerrainProfile,
+  buildUnknownHorizonProfile,
   type ElevationProvider,
   type TerrainElevationService,
   type TerrainProvider,
@@ -97,7 +99,7 @@ export const weatherEvidenceUnavailableMessage =
   "真实天气数据证据不足，无法生成拍摄结论；请稍后重试。";
 
 const forecastCalculateRequestSchema = forecastQueryInputSchema.extend({
-  elevationMeters: z.number().finite().nullable().optional(),
+  elevationMeters: z.number().finite().min(-500).max(9000).nullable().optional(),
   timezone: z.string().trim().min(1).optional(),
   startDateTime: z.string().datetime({ offset: true }).optional(),
 });
@@ -237,6 +239,7 @@ function createForecastCalculateCacheKey(
   } = {},
 ): string {
   const stableInput = {
+    terrainBasis: "coordinates-v2",
     runtimeCacheSalt: options.runtimeCacheSalt ?? null,
     accessTier: options.access?.tier ?? "guest",
     accessProductCode: options.access?.activeProductCode ?? null,
@@ -334,6 +337,7 @@ async function resolveForecastAccessForRequest(input: {
 }
 
 type ForecastCalculationOptions = {
+  readonly sampleTerrain?: boolean;
   readonly timezone?: string;
   readonly startDateTime?: string;
 };
@@ -349,7 +353,7 @@ type ForecastCalculateCacheState = {
 
 type ForecastCalculationServices = {
   readonly weatherDataService: WeatherDataServiceLike;
-  readonly terrainProvider: TerrainProvider;
+  readonly terrainProvider: TerrainProvider | undefined;
   readonly elevationService: TerrainElevationService;
   readonly astroServiceClient: AstroServiceClientLike;
   readonly astroServiceConfig: AstroServiceConfig;
@@ -408,7 +412,7 @@ function terrainAnalysisSourceFields(
       dataSource: "mock_terrain",
       dataSourceLabelZh: "基础地形资料",
       isMock: true,
-      honestyNoteZh: "机位海拔来自已维护资料；周边高差与地平线遮挡仍以演示地形或基础资料作参考。",
+      honestyNoteZh: "仅有机位海拔，周边高差与地平线遮挡尚未确认。",
     };
   }
 
@@ -432,7 +436,7 @@ export function registerForecastRoutes(
       : env.NODE_ENV === "test"
         ? new WeatherDataService(createWeatherProvider({ nodeEnv: "test" }))
         : new WeatherIntelligenceService({ providers: [] }));
-  const terrainProvider = options.terrainProvider ?? new MockTerrainProvider();
+  const terrainProvider = options.terrainProvider;
   const elevationService =
     options.elevationService ??
     createRuntimeElevationService({
@@ -566,17 +570,28 @@ export function registerForecastRoutes(
       dbClient: options.dbClient,
       env,
     });
-    const cacheKey = createForecastCalculateCacheKey({ ...parsedBody.data, timezone }, {
-      runtimeCacheSalt,
-      rawTarget: readRawForecastTarget(request.body),
-      access,
-    });
+    const cacheKey = createForecastCalculateCacheKey(
+      { ...parsedBody.data, timezone },
+      {
+        runtimeCacheSalt,
+        rawTarget: readRawForecastTarget(request.body),
+        access,
+      },
+    );
 
     try {
       const calculationPromise = calculateForecastWithRouteResilience({
         cacheKey,
         query,
-        requestOptions: { timezone, startDateTime },
+        requestOptions: {
+          timezone,
+          startDateTime,
+          sampleTerrain:
+            usePublicElevation(env) &&
+            !terrainProvider &&
+            !options.elevationProvider &&
+            !options.elevationService,
+        },
         cacheState: forecastCalculateCacheState,
         services: forecastCalculationServices,
         resilience: forecastResilienceOptions,
@@ -612,6 +627,7 @@ export function registerForecastRoutes(
           retryAfterMs: 1000,
         });
       }
+      if (calculation.cacheHit) reply.header("X-Forecast-Cache", "hit");
       if (calculation.servedStale) {
         reply.header("X-Forecast-Stale", "1");
       }
@@ -706,6 +722,7 @@ async function calculateForecastWithRouteResilience(options: {
 }): Promise<{
   readonly result: ForecastCalculationResult;
   readonly servedStale: boolean;
+  readonly cacheHit?: boolean;
 }> {
   const { cacheKey, query, requestOptions, cacheState, services, resilience, logger, route } =
     options;
@@ -717,7 +734,7 @@ async function calculateForecastWithRouteResilience(options: {
       queryLike: query,
       event: "cache_hit",
     });
-    return { result: cached, servedStale: false };
+    return { result: cached, servedStale: false, cacheHit: true };
   }
 
   let calculationPromise = cacheState.inFlight.get(cacheKey);
@@ -957,7 +974,7 @@ async function calculateForecastResultWithCalibration(
   query: ForecastQueryInput,
   requestOptions: ForecastCalculationOptions,
   weatherDataService: WeatherDataServiceLike,
-  terrainProvider: TerrainProvider,
+  terrainProvider: TerrainProvider | undefined,
   elevationService: TerrainElevationService,
   astroServiceClient: AstroServiceClientLike,
   astroServiceConfig: AstroServiceConfig,
@@ -1121,7 +1138,7 @@ async function calculateForecastResult(
   query: ForecastQueryInput,
   requestOptions: ForecastCalculationOptions,
   weatherDataService: WeatherDataServiceLike,
-  terrainProvider: TerrainProvider,
+  terrainProvider: TerrainProvider | undefined,
   elevationService: TerrainElevationService,
   astroServiceClient: AstroServiceClientLike,
   astroServiceConfig: AstroServiceConfig,
@@ -1173,7 +1190,45 @@ async function calculateForecastResult(
     elevationSource: query.elevationSource,
     elevationConfidence: query.elevationConfidence,
   };
-  const elevation = await elevationService.getElevationForLocation(terrainInput);
+  // Resolve one point elevation before weather and astronomy are requested.
+  // An offline DEM is usable only when it covers the entire analysis region.
+  const localRegion =
+    astroServiceConfig.enabled &&
+    astroServiceConfig.configuredUrl &&
+    astroServiceClient.queryTerrainRegion
+      ? await astroServiceClient
+          .queryTerrainRegion({
+            latitudeWgs84: query.latitudeWgs84,
+            longitudeWgs84: query.longitudeWgs84,
+          })
+          .catch((error: unknown) => {
+            logger.warn({ errorName: normalizeError(error).name }, "Local terrain unavailable");
+            return null;
+          })
+      : undefined;
+  const localValid = usableRegion(localRegion);
+  const region =
+    !localValid && requestOptions.sampleTerrain
+      ? await loadMountain(coordinates)
+          .then((data) => data.region)
+          .catch(() => null)
+      : localRegion;
+  const manual =
+    query.elevationMeters != null &&
+    query.elevationSource !== "provider_metadata" &&
+    query.elevationSource !== "amap" &&
+    query.elevationSource !== "open_meteo" &&
+    query.elevationSource !== "unknown" &&
+    (query.elevationMeters !== 0 || query.elevationSource != null);
+  const elevation =
+    !manual && region && usableRegion(region)
+      ? {
+          elevationMeters: region.elevationMeters!,
+          elevationSource: localValid ? ("dem" as const) : ("open_meteo_elevation" as const),
+          elevationConfidence: localValid ? ("high" as const) : ("medium" as const),
+          terrainProfile: undefined,
+        }
+      : await elevationService.getElevationForLocation(terrainInput);
   const enrichedTerrainInput = {
     ...terrainInput,
     elevationMeters: elevation.elevationMeters,
@@ -1181,7 +1236,7 @@ async function calculateForecastResult(
     elevationConfidence: elevation.elevationConfidence,
     terrainProfile: elevation.terrainProfile,
   };
-  const [weatherDataBundle, baseTerrainProfile, horizonProfile, region] = await Promise.all([
+  const [weatherDataBundle, baseTerrainProfile, horizonProfile] = await Promise.all([
     weatherDataService.getWeatherDataBundle({
       coordinates,
       elevationMeters: elevation.elevationMeters ?? undefined,
@@ -1201,24 +1256,12 @@ async function calculateForecastResult(
       target: query.target,
       timezone: forecastRange.timezone,
     }),
-    terrainProvider.buildTerrainProfile(enrichedTerrainInput),
-    terrainProvider.buildHorizonProfile(enrichedTerrainInput),
-    astroServiceConfig.enabled &&
-    astroServiceConfig.configuredUrl &&
-    astroServiceClient.queryTerrainRegion
-      ? astroServiceClient
-          .queryTerrainRegion({
-            latitudeWgs84: query.latitudeWgs84,
-            longitudeWgs84: query.longitudeWgs84,
-          })
-          .catch((error: unknown) => {
-            logger.warn(
-              { errorName: normalizeError(error).name },
-              "Terrain region unavailable; leaving regional evidence unconfirmed",
-            );
-            return null;
-          })
-      : Promise.resolve(undefined),
+    !terrainProvider
+      ? buildPointTerrainProfile(enrichedTerrainInput)
+      : terrainProvider.buildTerrainProfile(enrichedTerrainInput),
+    !terrainProvider
+      ? buildUnknownHorizonProfile()
+      : terrainProvider.buildHorizonProfile(enrichedTerrainInput),
   ]);
   const terrainProfile =
     region === undefined ? baseTerrainProfile : applyTerrainRegion(baseTerrainProfile, region);
@@ -1227,14 +1270,7 @@ async function calculateForecastResult(
   }
   const terrainAnalysis = {
     terrainProfile,
-    horizonProfile:
-      region !== undefined && terrainProvider instanceof MockTerrainProvider
-        ? {
-            directionSamples: [],
-            blockedDirectionsZh: [],
-            obstructionNoteZh: "方向遮挡待独立地形剖面确认，不能将预置角度当作实测。",
-          }
-        : horizonProfile,
+    horizonProfile,
     ...terrainAnalysisSourceFields(terrainProfile.elevationSource),
     ...(terrainProfile.regionalEvidence?.source === "dem"
       ? {

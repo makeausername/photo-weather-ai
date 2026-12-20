@@ -1,42 +1,93 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { AdminIcon } from "./admin-icon";
 import { AdminSessionBadge } from "./admin-session-badge";
 import { usePublicSiteSettings } from "../../../components/public-site-settings";
 import { useAdminHref, useAdminPreview } from "./admin-data-context";
 
 export const adminNavigation = [
-  { href: "/admin", label: "运行总览", note: "服务状态与配置" },
-  { href: "/admin/providers/weather", label: "天气数据", note: "和风天气 · Open-Meteo" },
-  { href: "/admin/providers/geo", label: "高德地图", note: "底图与地点服务" },
-  { href: "/admin/settings", label: "网站设置", note: "基本信息" },
-  { href: "/admin/calibration", label: "预报校准", note: "实况标注与回放" },
-  { href: "/admin/audit", label: "操作日志", note: "配置变更与任务记录" },
+  { href: "/admin", label: "运行总览", icon: "grid", short: "总览" },
+  { href: "/admin/providers/weather", label: "天气数据", icon: "cloud", short: "天气" },
+  { href: "/admin/terrain", label: "地形数据", icon: "mountain", short: "地形" },
+  { href: "/admin/monitor", label: "服务监控", icon: "monitor", short: "监控" },
+  { href: "/admin/providers/geo", label: "高德地图", icon: "map", short: "地图" },
+  { href: "/admin/calibration", label: "预报校准", icon: "chart", short: "校准" },
+  { href: "/admin/audit", label: "操作日志", icon: "log", short: "日志" },
+  { href: "/admin/settings", label: "网站设置", icon: "settings", short: "设置" },
 ] as const;
 function activeModule(pathname: string, href: string) {
   const path = pathname.replace(/^\/admin-preview(?=\/|$)/, "/admin");
   return href === "/admin" ? path === href : path === href || path.startsWith(`${href}/`);
 }
-function Navigation({ pathname }: { readonly pathname: string }) {
+function Navigation({
+  pathname,
+  mode = "side",
+  onSelect,
+}: {
+  pathname: string;
+  mode?: "side" | "dock" | "more";
+  onSelect?: () => void;
+}) {
   const hrefFor = useAdminHref();
-  return adminNavigation.map((item) => (
-    <Link
-      key={item.href}
-      href={hrefFor(item.href)}
-      className="aw-nav-link"
-      aria-current={activeModule(pathname, item.href) ? "page" : undefined}
-    >
-      <strong>{item.label}</strong>
-      <small>{item.note}</small>
-    </Link>
-  ));
+  return adminNavigation.map((item, index) => {
+    if ((mode === "dock" && index >= 4) || (mode === "more" && index < 4)) return null;
+    return (
+      <Link
+        key={item.href}
+        href={hrefFor(item.href)}
+        className="aw-nav-link"
+        onClick={onSelect}
+        aria-current={activeModule(pathname, item.href) ? "page" : undefined}
+      >
+        <AdminIcon name={item.icon} />
+        <strong>{mode === "dock" ? item.short : item.label}</strong>
+      </Link>
+    );
+  });
 }
 export function MobileAdminNavigation({ pathname }: { readonly pathname: string }) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const close = () => sheet.current?.close();
+  const other = adminNavigation.slice(4).some((i) => activeModule(pathname, i.href));
   return (
-    <nav className="aw-mobile-nav" aria-label="移动端后台导航">
-      <Navigation pathname={pathname} />
-    </nav>
+    <>
+      <nav className="aw-mobile-nav" aria-label="移动端后台导航">
+        <Navigation pathname={pathname} mode="dock" />
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          data-active={other}
+          onClick={() => sheet.current?.showModal()}
+        >
+          <AdminIcon name="menu" />
+          更多
+        </button>
+      </nav>
+      <dialog
+        ref={sheet}
+        className="aw-sheet"
+        aria-labelledby="aw-sheet-label"
+        onClick={(e) => {
+          if (e.target === sheet.current) close();
+        }}
+      >
+        <section>
+          <div className="ops-title">
+            <h2 id="aw-sheet-label">更多管理功能</h2>
+            <button type="button" onClick={close} aria-label="关闭菜单">
+              ✕
+            </button>
+          </div>
+          <Navigation mode="more" pathname={pathname} onSelect={close} />
+          <Link href="/" className="aw-nav-link">
+            <AdminIcon name="next" />
+            返回网站
+          </Link>
+        </section>
+      </dialog>
+    </>
   );
 }
 export function AdminShell({
@@ -53,10 +104,23 @@ export function AdminShell({
   const preview = useAdminPreview();
   const hrefFor = useAdminHref();
   return (
-    <main className="admin-workspace">
+    <main className="admin-workspace aw-console">
+      <a className="aw-skip" href="#workspace-body">
+        跳至主要内容
+      </a>
       <aside className="aw-sidebar">
         <Link href={hrefFor("/admin")} className="aw-brand">
-          <img src="/brand-mark.svg" alt="" width="38" height="38" />
+          <svg width="36" height="36" viewBox="0 0 42 38" aria-hidden="true">
+            <circle cx="29" cy="10" r="7" fill="#f9a746" />
+            <path
+              d="M2 29L16 11l10 12 5-6 9 12M4 34h34M13 25l4-5 3 4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.8"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          </svg>
           <span>
             <strong>{siteSettings.name}</strong>
             <small>管理后台</small>
@@ -66,12 +130,13 @@ export function AdminShell({
           <Navigation pathname={pathname} />
         </nav>
         <div className="aw-sidebar-note">
-          <span>免费开放 · 无需注册</span>
+          <Link href="/">返回网站 ↗</Link>
         </div>
       </aside>
       <section className="aw-main">
         <header className="aw-topbar">
           <div className="aw-page-heading">
+            <span className="aw-mobile-brand">{siteSettings.name}</span>
             <h1>{title}</h1>
             <p>{description}</p>
           </div>
@@ -81,7 +146,7 @@ export function AdminShell({
           </div>
         </header>
         <MobileAdminNavigation pathname={pathname} />
-        <div className="aw-content">
+        <div className="aw-content" id="workspace-body" tabIndex={-1}>
           {preview && (
             <details className="aw-preview-notice">
               <summary>本地界面预览</summary>

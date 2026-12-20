@@ -1,3 +1,4 @@
+import { MockTerrainProvider } from "@photo-weather/terrain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type {
@@ -780,7 +781,9 @@ describe("forecast query validation route", () => {
     const completed = await app.inject({ ...request, headers: {} });
     expect(completed.statusCode).toBe(200);
     expect(completed.json()).toMatchObject({ target: "astro" });
-    expect((await app.inject(request)).statusCode).toBe(200);
+    const cached = await app.inject(request);
+    expect(cached.statusCode).toBe(200);
+    expect(cached.headers["x-forecast-cache"]).toBe("hit");
     expect(calculate).toHaveBeenCalledTimes(1);
   });
 
@@ -904,11 +907,12 @@ describe("forecast query validation route", () => {
       weatherNoticeZh: "天气数据：演示数据",
     });
     expect(body.terrainAnalysis).toMatchObject({
-      dataSource: "mock_terrain",
-      dataSourceLabelZh: "基础地形资料",
+      dataSource: "unknown",
+      dataSourceLabelZh: "海拔暂未确认",
       terrainProfile: {
-        locationElevation: 1860,
-        terrainCloudSeaPotential: "high",
+        locationElevation: null,
+        localReliefMeters:null,
+        terrainCloudSeaPotential: "low",
       },
       horizonProfile: {
         blockedDirectionsZh: expect.any(Array),
@@ -986,11 +990,11 @@ describe("forecast query validation route", () => {
         score: expect.any(Number),
       },
       cloudSea: {
-        label: "云海",
+        label: "云雾",
         score: expect.any(Number),
       },
       whiteoutRisk: {
-        label: "白墙风险",
+        label: "低云遮挡",
         score: expect.any(Number),
       },
       stars: {
@@ -1401,6 +1405,8 @@ describe("forecast query validation route", () => {
       url: "/forecast/calculate",
       payload: {
         ...validPayload,
+        elevationMeters: 1860,
+        elevationSource: "manual",
         startDateTime: "2026-05-20T00:00:00+08:00",
         target: "general",
         horizon: "48h",
@@ -1977,6 +1983,8 @@ describe("forecast query validation route", () => {
       url: "/forecast/calculate",
       payload: {
         ...validPayload,
+        // The Galactic Center can stay below the horizon all night in winter.
+        startDateTime: "2026-06-16T00:00:00+08:00",
         horizon: "7d",
         target: "astro",
       },
@@ -2027,6 +2035,8 @@ describe("forecast query validation route", () => {
       url: "/forecast/calculate",
       payload: {
         ...validPayload,
+        elevationMeters: 1860,
+        elevationSource: "manual",
         target: "astro",
       },
     });
@@ -2099,7 +2109,9 @@ describe("forecast query validation route", () => {
     expect(body.terrainAnalysis.terrainProfile).toMatchObject({
       minElevation1km: 1000,
       minElevation5km: 400,
-      localReliefMeters: 1460,
+      elevationMeters:1850,
+      elevationSource:"dem",
+      localReliefMeters: 1450,
       regionalEvidence: { source: "dem", datasetName: "Active DEM" },
     });
     expect(body.terrainAnalysis.terrainProfile.samples).toBeUndefined();
@@ -2145,6 +2157,8 @@ describe("forecast query validation route", () => {
       url: "/forecast/calculate",
       payload: {
         ...validPayload,
+        elevationMeters: 1860,
+        elevationSource: "manual",
         target: "astro",
       },
     });
@@ -3171,7 +3185,7 @@ describe("forecast query validation route", () => {
       throw new Error("real network calls are disabled in glow forecast tests");
     });
     vi.stubGlobal("fetch", fetchMock);
-    app = buildApiServer({ authConfig: forecastTestAuthConfig, logger: false });
+    app = buildApiServer({ authConfig: forecastTestAuthConfig, logger: false, terrainProvider:new MockTerrainProvider() });
 
     const response = await app.inject({
       method: "POST",
@@ -3179,6 +3193,9 @@ describe("forecast query validation route", () => {
       payload: {
         ...validPayload,
         horizon: "7d",
+        elevationMeters:1860,
+        elevationSource:"manual",
+        startDateTime:"2026-06-16T00:00:00+08:00",
         target: "glow",
       },
     });

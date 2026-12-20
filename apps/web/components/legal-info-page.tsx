@@ -1,4 +1,5 @@
 import { PublicShell } from "./public-shell";
+import { SupportEntry } from "./voluntary-support";
 import { Card, PageHeader } from "./ui";
 
 type LegalInfoSection = {
@@ -9,13 +10,20 @@ type LegalInfoSection = {
 };
 
 type LegalInfoPageProps = {
+  readonly showSupport?: boolean;
   readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
   readonly sections: readonly LegalInfoSection[];
 };
 
-export function LegalInfoPage({ eyebrow, title, description, sections }: LegalInfoPageProps) {
+export function LegalInfoPage({
+  eyebrow,
+  title,
+  description,
+  sections,
+  showSupport,
+}: LegalInfoPageProps) {
   return (
     <PublicShell contentClassName="grid gap-5 pb-14">
       <PageHeader eyebrow={eyebrow} title={title} description={description} />
@@ -35,6 +43,7 @@ export function LegalInfoPage({ eyebrow, title, description, sections }: LegalIn
           </Card>
         ))}
       </section>
+      {showSupport && <SupportEntry placement="help" />}
     </PublicShell>
   );
 }
