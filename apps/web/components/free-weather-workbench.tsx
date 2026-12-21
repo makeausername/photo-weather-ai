@@ -26,7 +26,10 @@ import {
 import { ReportShareButton } from "../app/forecast/report-share-button";
 import { buildShareDocument } from "../app/forecast/report-share-document";
 import { buildPhotographyOutlook } from "../app/forecast/photography-outlook";
-import { searchLocations, type LookupResult } from "./location-lookup";
+import { PointImportPanel } from "./point-import-panel";
+import { SpotPicker } from "./spot-picker";
+import "./spot-picker.css";
+import { commercial, placeAddress, searchLocations, type LookupResult } from "./location-lookup";
 import { CoordinateForm, InspectPosition, TerrainCheck } from "./position-check";
 import { distanceLabel, provinces } from "./position-tools";
 import { publicApiFetch } from "./api-client";
@@ -131,6 +134,8 @@ export function FreeWeatherWorkbench({
     [searchError, setSearchError] = useState("");
   const [places, setPlaces] = useState<SearchPlace[]>([]),
     [manual, setManual] = useState(false);
+  const [candidate, setCandidate] = useState<SelectedLocation | null>(null);
+  const [picker, setPicker] = useState<"library" | "import" | null>(null);
   const [refine, setRefine] = useState<SelectedLocation>();
   const [preview, inspect] = useState<SelectedLocation | null>(null);
   const [area, setArea] = useState("");
@@ -240,6 +245,8 @@ export function FreeWeatherWorkbench({
   }
   function closeSearch() {
     clearLookup();
+    setPicker(null);
+    setManual(false);
     setSearchOpen(false);
     locationButton.current?.focus({ preventScroll: true });
   }
@@ -352,6 +359,7 @@ export function FreeWeatherWorkbench({
   }, [initialQuery, view]);
   function refinePosition(point: SelectedLocation) {
     if (view === "map") {
+      closeSearch();
       setRefine({ ...point });
       return;
     }
@@ -377,6 +385,7 @@ export function FreeWeatherWorkbench({
   }
   function choose(next: SelectedLocation) {
     clearLookup();
+    setPicker(null);
     setArea("");
     setSearchOpen(false);
     if (next !== location) {
@@ -557,6 +566,8 @@ export function FreeWeatherWorkbench({
   async function runSearch(backup = false, scope = area) {
     const query = search.trim();
     clearLookup();
+    setPicker(null);
+    setManual(false);
     if (query.length < 2) {
       setSearchError("请输入至少两个字，或使用坐标查询。");
       return;
@@ -581,7 +592,7 @@ export function FreeWeatherWorkbench({
       setCities(response.cities);
       if (response.problem) setSearchError(response.problem);
       else if (!response.results.length && !response.cities.length)
-        setSearchError("未找到地点，试试简短地名、地图选点或输入坐标。");
+        setSearchError("在线搜索未命中，可试试机位库、简短地名或地图选点。");
     } catch {
       if (request === searchRequest.current)
         setSearchError("地点搜索暂时不可用，可选择下方地点或使用坐标查询。");
@@ -590,6 +601,8 @@ export function FreeWeatherWorkbench({
     }
   }
   function locate() {
+    setPicker(null);
+    setManual(false);
     if (!navigator.geolocation) {
       setSearchError("浏览器不支持定位，请使用坐标查询。");
       return;
@@ -705,7 +718,7 @@ export function FreeWeatherWorkbench({
   );
   const status = (
     <>
-      {result && (view === "sun" || !available) && <DataStatus result={result} />}
+      {result && !candidate && (view === "sun" || !available) && <DataStatus result={result} />}
       {!searchOpen && (view === "sun" || !result) && position}
     </>
   );
@@ -737,6 +750,13 @@ export function FreeWeatherWorkbench({
           className="pw-searchline"
           onSubmit={(event) => {
             event.preventDefault();
+            if (picker === "library") {
+              searchInput.current?.blur();
+              event.currentTarget.parentElement
+                ?.querySelector(".pw-library")
+                ?.scrollIntoView({ block: "nearest" });
+              return;
+            }
             void runSearch();
           }}
         >
@@ -751,9 +771,11 @@ export function FreeWeatherWorkbench({
             value={search}
             onChange={(event) => {
               clearLookup();
+              if (picker === "import") setPicker(null);
+              setManual(false);
               setSearch(event.target.value);
             }}
-            placeholder="搜索城市或地点"
+            placeholder={picker === "library" ? "筛选库内地名或机位" : "搜索城市或地点"}
             maxLength={80}
           />
           <button
@@ -767,20 +789,45 @@ export function FreeWeatherWorkbench({
             <WeatherGlyph name="locate" />
           </button>
           <button className="pw-searchbutton" disabled={searching}>
-            {searching ? "查找中…" : "查询"}
+            {searching ? "查找中…" : picker === "library" ? "筛选" : "查询"}
           </button>
         </form>
-        <div className="pw-query-options">
+        <div className="pw-pickertools">
+          <button
+            type="button"
+            aria-pressed={picker === "library"}
+            onClick={() => {
+              clearLookup();
+              setManual(false);
+              setPicker(picker === "library" ? null : "library");
+            }}
+          >
+            机位库
+          </button>
+          <button
+            type="button"
+            aria-pressed={picker === "import"}
+            onClick={() => {
+              clearLookup();
+              setManual(false);
+              setPicker(picker === "import" ? null : "import");
+            }}
+          >
+            导入机位
+          </button>
           <button
             type="button"
             onClick={() => {
               clearLookup();
+              setPicker(null);
               setManual(!manual);
             }}
             aria-expanded={manual}
           >
             坐标查询
           </button>
+        </div>
+        <div className="pw-query-options">
           {!location && (
             <label>
               预报范围{" "}
@@ -800,7 +847,7 @@ export function FreeWeatherWorkbench({
             </button>
           )}
         </div>
-        {policy?.provider === "tdt_browser" && (
+        {!picker && !manual && policy?.provider === "tdt_browser" && (
           <div className="pw-scope">
             <label>
               天地图范围{" "}
@@ -828,6 +875,14 @@ export function FreeWeatherWorkbench({
             <span>{area === "near" ? "查询时发送当前机位坐标" : "浏览器直连天地图"}</span>
           </div>
         )}
+        {picker === "import" && (
+          <PointImportPanel
+            inspect={(p) => {
+              clearLookup();
+              inspect(p);
+            }}
+          />
+        )}
         {manual && (
           <CoordinateForm
             inspect={(p) => {
@@ -840,6 +895,7 @@ export function FreeWeatherWorkbench({
           <InspectPosition
             key={preview.id}
             point={preview}
+            onScene={(scene) => inspect({ ...preview, scene })}
             reverse={!!policy && policy.reverse !== "off"}
             confirm={() => choose(preview)}
             refine={
@@ -850,7 +906,7 @@ export function FreeWeatherWorkbench({
             cancel={() => inspect(null)}
           />
         )}
-        {!!matches.length && (
+        {!manual && !picker && !!matches.length && (
           <div className="pw-scope">
             <span>我的机位与示例</span>
             {matches.map((p) => (
@@ -861,6 +917,26 @@ export function FreeWeatherWorkbench({
             ))}
           </div>
         )}
+        {panelVisible &&
+          !manual &&
+          picker !== "import" &&
+          (picker === "library" || search.trim().length >= 2) && (
+            <SpotPicker
+              key={picker ?? "suggest"}
+              keyword={search.trim()}
+              area={area}
+              location={location}
+              browse={picker === "library"}
+              onPick={(p) => {
+                if (searching) clearLookup();
+                inspect(p);
+              }}
+              onBrowse={() => {
+                clearLookup();
+                setPicker("library");
+              }}
+            />
+          )}
         {!!cities.length && (
           <div className="pw-scope">
             <span>按地区查找</span>
@@ -897,6 +973,11 @@ export function FreeWeatherWorkbench({
             。最近与收藏仅保留所选机位坐标。景区搜索结果可能位于入口，请核对实际拍摄点。
           </p>
         )}
+        {places.length > 0 && places.every((p) => commercial(p)) && (
+          <p role="status" className="pw-mismatch">
+            在线结果均疑似商户。建议使用机位库或在地图上确认实际拍摄位置。
+          </p>
+        )}
         {places.length > 0 && (
           <ul className="pw-searchresults">
             {places.map((place) => (
@@ -905,14 +986,11 @@ export function FreeWeatherWorkbench({
                   type="button"
                   onClick={() => inspect(selectedLocationFromSearchResult(place))}
                 >
-                  <strong>{place.name}</strong>
-                  <span>
-                    {[
-                      ...new Set(
-                        [place.province, place.city, place.district, place.address].filter(Boolean),
-                      ),
-                    ].join(" · ")}
-                  </span>
+                  <strong>
+                    {place.name}
+                    {commercial(place) ? " · 商户参考" : ""}
+                  </strong>
+                  <span>{placeAddress(place)}</span>
                   <small>
                     {location && "距当前机位 " + distanceLabel(location, place) + " · "}
                     {place.locationType === "area" && "区域中心 · "}
@@ -1066,28 +1144,32 @@ export function FreeWeatherWorkbench({
                     {item.latitudeWgs84.toFixed(3)}, {item.longitudeWgs84.toFixed(3)}
                   </small>
                   <strong>
-                    {location && locationKey(location) === locationKey(item)
-                      ? "正在查看"
-                      : mapScores.has(locationKey(item))
-                        ? (layer === "cloud" ? "云海 " : "晚霞 ") +
-                          mapScores.get(locationKey(item)) +
-                          " 分"
-                        : "点击获取预报"}
+                    {candidate
+                      ? "选择此处"
+                      : location && locationKey(location) === locationKey(item)
+                        ? "正在查看"
+                        : mapScores.has(locationKey(item))
+                          ? (layer === "cloud" ? "云海 " : "晚霞 ") +
+                            mapScores.get(locationKey(item)) +
+                            " 分"
+                          : "点击获取预报"}
                   </strong>
                 </button>
               ))}
             </aside>
             <CloudSeaMap
               places={mapPlaces}
+              candidate={candidate}
+              setCandidate={setCandidate}
               refine={refine}
               selected={location}
               onSelect={choose}
               onShowPlaces={() => openPanel("places")}
-              scores={mapScores}
+              scores={candidate ? undefined : mapScores}
               scoreLabel={
                 result ? (layer === "cloud" ? "当日云海评分" : "当日晚霞评分") : undefined
               }
-              relief={mountain.relief}
+              relief={candidate ? undefined : mountain.relief}
             >
               {result && layer === "cloud" && mapPanel === "forecast" && (
                 <MountainPanel
@@ -1101,7 +1183,17 @@ export function FreeWeatherWorkbench({
                 />
               )}
             </CloudSeaMap>
-            {result ? (
+            {candidate ? (
+              <aside className="pw-panel pw-map-detail pw-pending" aria-live="polite">
+                <small>待确认机位 · WGS84</small>
+                <h3>{candidate.name}</h3>
+                <p>
+                  {candidate.latitudeWgs84.toFixed(5)}°，{candidate.longitudeWgs84.toFixed(5)}°
+                </p>
+                <p>核对地形后点「查看此处预报」，获取此处的评分、云层和等高线。</p>
+                {location && <small>取消后返回 {location.name}</small>}
+              </aside>
+            ) : result ? (
               <CloudDetail result={result} date={date} layer={layer} now={now} />
             ) : (
               <aside tabIndex={-1} className="pw-panel pw-map-detail">
@@ -1138,8 +1230,8 @@ export function FreeWeatherWorkbench({
           select={selectHour}
         />
       )}
-      {result && view !== "sun" && available && <DataStatus result={result} />}
-      {result && view !== "sun" && !searchOpen && position}
+      {result && !candidate && view !== "sun" && available && <DataStatus result={result} />}
+      {result && !candidate && view !== "sun" && !searchOpen && position}
       {result && (
         <>
           {view === "sun" && (

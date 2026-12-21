@@ -48,14 +48,17 @@ export function parsePoint(
   };
 }
 type Coordinates = Pick<SelectedLocation, "latitudeWgs84" | "longitudeWgs84">;
-export function distanceLabel(from: Coordinates, to: Coordinates) {
+export function distanceMeters(from: Coordinates, to: Coordinates) {
   const k = Math.PI / 180,
     dLat = (from.latitudeWgs84 - to.latitudeWgs84) * k,
     dLon = (from.longitudeWgs84 - to.longitudeWgs84) * k;
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(from.latitudeWgs84 * k) * Math.cos(to.latitudeWgs84 * k) * Math.sin(dLon / 2) ** 2;
-  const meters = 12742000 * Math.asin(Math.sqrt(Math.min(1, a)));
+  return 12742000 * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+export function distanceLabel(from: Coordinates, to: Coordinates) {
+  const meters = distanceMeters(from, to);
   return meters < 1000 ? Math.round(meters) + " m" : (meters / 1000).toFixed(1) + " km";
 }
 export type TerrainEvidence = {
@@ -67,9 +70,58 @@ export type TerrainEvidence = {
   ridgeBearing: number;
   rays: number;
 };
-export function terrainAdvice({ low, high, elevation, nearRelief, rays }: TerrainEvidence) {
+export const scenes = {
+  general: "综合",
+  mountain: "山峰",
+  lake: "湖泊河流",
+  coast: "海岸",
+  city: "城市",
+  valley: "峡谷草原",
+} as const;
+export type PhotoScene = keyof typeof scenes;
+export function inferScene(name: string): PhotoScene {
+  if (
+    /海岸|海角|海滨|海边|沙滩|海滩|海湾|渔港|海岛|灯塔|椰梦长廊|日光岩|岬角|海堤|滩涂|岛$|沙咀/.test(
+      name,
+    )
+  )
+    return "coast";
+  if (/湖|江畔|江边|河畔|河岸|水库|天池|湿地|河湾|江湾|河滩|瀑布|泸沽|盐池|淖尔|措$/.test(name))
+    return "lake";
+  if (
+    /广场|公园|城墙|大桥|故宫|古镇|街道|街区|外滩|建筑|老街|城区|天际线|鼓楼|钟楼|中心大厦|万春亭/.test(
+      name,
+    )
+  )
+    return "city";
+  if (/峡谷|山谷|草原|草甸|峡|盆地|牧场|梯田|河谷|沙漠/.test(name)) return "valley";
+  if (/山|峰|岭|垭口|金顶|光明顶|云海|山脊|崖|日观|顶$|高地/.test(name)) return "mountain";
+  return "general";
+}
+export function sceneOf(point: SelectedLocation): PhotoScene {
+  return point.scene && Object.hasOwn(scenes, point.scene) ? point.scene : inferScene(point.name);
+}
+export function terrainAdvice(
+  { low, high, elevation, nearRelief, rays }: TerrainEvidence,
+  scene: PhotoScene = "mountain",
+) {
   const warnings: string[] = [];
-  if (high - elevation >= 250 && elevation - low <= (high - low) * 0.25)
+  if (scene === "coast")
+    warnings.push(
+      elevation > 120
+        ? "此处高于常见岸线，若在海滩拍摄，请核对海岸落点。"
+        : "请核对岸线和潮位，地形采样不代表实时水位。",
+    );
+  if (scene === "lake")
+    warnings.push(
+      nearRelief <= 3
+        ? "附近地形平坦，落点可能在水面，请核对岸边拍摄位置。"
+        : "请核对水岸和拍摄方向，留意水位变化。",
+    );
+  if (scene === "city") warnings.push("地形采样无法确认拍摄楼层、楼顶高度及近处建筑遮挡。");
+  if (scene === "valley" && high - low >= 250)
+    warnings.push("周边落差较大，山体可能推迟见光或提前遮住夕阳。");
+  if (scene === "mountain" && high - elevation >= 250 && elevation - low <= (high - low) * 0.25)
     warnings.push("此处接近周边低处，若要拍山顶，请核对是否选到了入口或山脚。");
   if (nearRelief >= 100)
     warnings.push("百米内地势陡峭，少量定位偏差就会影响海拔，请放大地图核对。");

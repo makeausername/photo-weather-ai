@@ -8,6 +8,9 @@ import {
   parsePoint,
   systems,
   terrainAdvice,
+  scenes,
+  sceneOf,
+  type PhotoScene,
   type System,
   type TerrainEvidence,
 } from "./position-tools";
@@ -110,6 +113,26 @@ export function NearbyPlace({ point }: { point: SelectedLocation }) {
   );
 }
 
+export function SceneChoice({
+  point,
+  onChange,
+}: {
+  point: SelectedLocation;
+  onChange: (s: PhotoScene) => void;
+}) {
+  return (
+    <label className="pw-scene">
+      拍摄场景
+      <select value={sceneOf(point)} onChange={(e) => onChange(e.target.value as PhotoScene)}>
+        {Object.entries(scenes).map(([id, name]) => (
+          <option value={id} key={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 export function TerrainCheck({ point }: { point: SelectedLocation }) {
   const [data, set] = useState<TerrainEvidence | null>();
   const { latitudeWgs84: latitude, longitudeWgs84: longitude } = point;
@@ -147,7 +170,7 @@ export function TerrainCheck({ point }: { point: SelectedLocation }) {
   const { low, high, elevation, nearRelief, ridgeBearing, rays } = data;
   const percent =
     high === low ? 50 : Math.min(100, Math.max(0, (100 * (elevation - low)) / (high - low)));
-  const warning = terrainAdvice(data);
+  const warning = terrainAdvice(data, sceneOf(point));
   return (
     <div className="pw-dem" role="status">
       <div>
@@ -174,12 +197,14 @@ export function TerrainCheck({ point }: { point: SelectedLocation }) {
 export function InspectPosition({
   point,
   reverse,
+  onScene,
   confirm,
   refine,
   cancel,
 }: {
   point: SelectedLocation;
   reverse: boolean;
+  onScene: (s: PhotoScene) => void;
   confirm: () => void;
   refine?: () => void;
   cancel: () => void;
@@ -188,14 +213,24 @@ export function InspectPosition({
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
     ref.current?.scrollIntoView({ block: "start" });
-  }, [point]);
+  }, [point.id]);
   return (
     <div className="pw-inspect" ref={ref} tabIndex={-1} aria-label="确认机位">
       <strong>{point.name}</strong>
       <span>{point.coordinateSource}</span>
+      {/^osm:\d+$/.test(point.id) && (
+        <a
+          href={"https://www.openstreetmap.org/node/" + point.id.slice(4)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          查看原始点位 · © OpenStreetMap 贡献者
+        </a>
+      )}
       <span>
         纬度 {point.latitudeWgs84.toFixed(6)}° · 经度 {point.longitudeWgs84.toFixed(6)}°
       </span>
+      <SceneChoice point={point} onChange={onScene} />
       <TerrainCheck point={point} />
       <div>
         <button type="button" onClick={confirm}>

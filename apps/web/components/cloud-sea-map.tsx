@@ -7,10 +7,13 @@ import type { SelectedLocation } from "./selected-location";
 import { apiBaseUrl, publicApiFetch } from "./api-client";
 import { locationKey } from "./free-weather-data";
 
-import { TerrainCheck, NearbyPlace } from "./position-check";
+import { distanceMeters, sceneOf } from "./position-tools";
+import { TerrainCheck, NearbyPlace, SceneChoice } from "./position-check";
 
 export function CloudSeaMap({
   places,
+  candidate,
+  setCandidate,
   refine,
   selected,
   onSelect,
@@ -20,6 +23,8 @@ export function CloudSeaMap({
   scoreLabel,
   children,
 }: {
+  readonly candidate: SelectedLocation | null;
+  readonly setCandidate: React.Dispatch<React.SetStateAction<SelectedLocation | null>>;
   readonly scores?: ReadonlyMap<string, number>;
   readonly relief?: Relief;
   readonly scoreLabel?: string;
@@ -49,7 +54,7 @@ export function CloudSeaMap({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
-  const [candidate, setCandidate] = useState<SelectedLocation | null>(null);
+
   const lastRefinement = useRef<SelectedLocation | undefined>(undefined);
   const [group, setGroup] = useState<readonly SelectedLocation[]>([]);
   useEffect(() => {
@@ -111,7 +116,15 @@ export function CloudSeaMap({
       tile: count,
       aiming: () => aim.current,
       move: (place: SelectedLocation) => {
-        if (!disposed && aim.current) setCandidate(place);
+        if (!disposed && aim.current)
+          setCandidate((prev) =>
+            // Resizing the map can round the initial center to a pixel at zoom 16.
+            prev &&
+            (locationKey(prev) === locationKey(place) ||
+              (prev.id === lastRefinement.current?.id && distanceMeters(prev, place) < 2))
+              ? prev
+              : { ...place, scene: prev ? sceneOf(prev) : undefined },
+          );
       },
       select: (place: SelectedLocation) => {
         if (aim.current) return;
@@ -182,7 +195,7 @@ export function CloudSeaMap({
     aim.current = true;
     setAiming(true);
     map.refine(refine);
-    setCandidate(refine);
+    setCandidate({ ...refine, scene: sceneOf(refine) });
     container.current?.scrollIntoView({ block: "center" });
   }, [loading, refine]);
   useEffect(() => {
@@ -192,7 +205,9 @@ export function CloudSeaMap({
     <section className="pw-real-map" aria-label="云海地点地图">
       <div className="pw-map-viewport">
         <div ref={container} className="pw-map-surface" aria-label="可缩放的地理底图" />
-        {relief ? (
+        {candidate ? (
+          <div className="pw-map-instructions">待确认机位</div>
+        ) : relief ? (
           <button
             type="button"
             aria-pressed={visible}
@@ -204,7 +219,7 @@ export function CloudSeaMap({
         ) : (
           <div className="pw-map-instructions">点选位置 · 查看预报</div>
         )}
-        {selected && scoreLabel && (
+        {!candidate && selected && scoreLabel && (
           <div className="field-map-score">
             <span>{scoreLabel}</span>
             <b>{score == null ? "—" : Math.round(score)} / 100</b>
@@ -226,7 +241,14 @@ export function CloudSeaMap({
               engine.current.clearCandidate();
               aim.current = true;
               setAiming(true);
-              setCandidate(engine.current.center());
+              const point = engine.current.center();
+              setCandidate({
+                ...point,
+                scene:
+                  selected && locationKey(selected) === locationKey(point)
+                    ? sceneOf(selected)
+                    : undefined,
+              });
             }}
           >
             {aiming ? "退出准星" : "准星选点"}
@@ -278,6 +300,10 @@ export function CloudSeaMap({
               {candidate.longitudeWgs84.toFixed(5)}° · WGS84
             </small>
           </div>
+          <SceneChoice
+            point={candidate}
+            onChange={(scene) => setCandidate({ ...candidate, scene })}
+          />
           <TerrainCheck key={"dem" + candidate.id} point={candidate} />
           {config?.reverse && config.reverse !== "off" && (
             <NearbyPlace key={candidate.id} point={candidate} />
@@ -322,7 +348,7 @@ export function CloudSeaMap({
           ))}
         </div>
       )}
-      {children}
+      {!candidate && children}
       <div className="pw-basemap-footer">
         <span>
           {!config

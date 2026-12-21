@@ -1,5 +1,6 @@
 import { wgs84ToGcj02 } from "@photo-weather/geo";
 import type { MapSettings } from "@photo-weather/shared";
+import { fold } from "./spot-library";
 import type { PlaceSearchResult } from "./place-search-card";
 import { apiBaseUrl, publicApiFetch } from "./api-client";
 
@@ -60,16 +61,44 @@ export function browserPlaces(data: ResponseData): PlaceSearchResult[] {
   if (data.places.length && !list.length) throw Error("地点坐标无效");
   return list;
 }
-export function ranking(keyword: string, p: Pick<PlaceSearchResult, "name" | "locationType">) {
-  let score = p.name === keyword ? 60 : p.name.includes(keyword) ? 25 : 0;
-  if (/山顶|山峰|垭口|观景|平台|摄影|日出|山脊|峰$|岭$/.test(p.name)) score += 10;
+const unrelated =
+  /酒店|山庄|客栈|宾馆|旅[馆店社]|农庄|民宿|旅拍|饭[店馆庄]|餐[厅馆饮]|食府|烧烤|小吃|酒坊|超市|商[店场行]|特产|商贸|购物|旅行社|国旅|公司|拓展训练|房产|我房网|专卖|零售|矿泉水|饮品|药房|分店|门店|专营|餐吧|店$|酒业|公交站/;
+const entrance = /票务|停车|入口|山门|游客中心|售票|服务区|客运站|[东南西北]门$|索道站/;
+export function commercial(p: { name: string; address?: string | null }) {
+  return (
+    unrelated.test(p.name) ||
+    /酒店|宾馆|度假村|超市|购物中心|商场|山庄|旅馆|悦榕庄/.test(p.address ?? "")
+  );
+}
+export function ranking(
+  keyword: string,
+  p: Pick<PlaceSearchResult, "name" | "locationType"> & { address?: string | null },
+) {
+  const k = fold(keyword),
+    n = fold(p.name);
+  const main = fold(p.name.split(/[（(]/)[0]!);
+  const exact = n === k || main === k;
+  let score = exact ? 90 : n.includes(k) ? 52 : k.endsWith(n) && n.length >= 2 ? 48 : 0;
   if (
-    /宾馆|农庄|酒店|客栈|旅馆|餐厅|餐馆|商店|售票|停车|入口|山门|民宿|超市/.test(p.name) &&
-    p.name !== keyword
+    /山顶|山峰|垭口|观景|日出|平台|摄影点|山脊|峰$|岭$|顶$|天池|石刻|广场|栈道|灯塔|长廊|游览区|景区|公园|瀑布|观日|寺$/.test(
+      p.name,
+    )
   )
-    score -= 40;
-  if (p.locationType === "area") score -= 5;
+    score += 22;
+  if (commercial(p) && !unrelated.test(k)) score -= unrelated.test(p.name) ? 145 : 100;
+  if (entrance.test(p.name) && !entrance.test(k)) score -= 72;
+  if (p.locationType === "area") score -= 18;
   return score;
+}
+export function placeAddress(
+  p: Pick<PlaceSearchResult, "province" | "city" | "district" | "address">,
+) {
+  const terms = [p.province, p.city, p.district, p.address]
+    .flatMap((s) => s?.split(/\s*·\s*/).map((part) => part.trim()) ?? [])
+    .filter(Boolean);
+  return [...new Set(terms)]
+    .filter((s) => !terms.some((t) => t !== s && t.includes(s)))
+    .join(" · ");
 }
 function sdk(key: string, payload: Payload, signal?: AbortSignal) {
   return new Promise<ResponseData>((resolve, reject) => {
