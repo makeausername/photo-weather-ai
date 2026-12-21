@@ -1,3 +1,5 @@
+import type { PublicViewpoints, Viewpoint } from "@photo-weather/shared";
+import { publicApiFetch } from "./api-client";
 import { distanceMeters, inferScene, provinces, type PhotoScene } from "./position-tools";
 import type { SelectedLocation } from "./selected-location";
 
@@ -21,7 +23,7 @@ export type SpotRow = [
   string,
   string,
 ];
-type Spot = {
+export type Spot = {
   point: SelectedLocation;
   region: string;
   title: string;
@@ -108,7 +110,7 @@ export function buildLibrary(input: unknown) {
 }
 export type SpotLibrary = ReturnType<typeof buildLibrary>;
 let cache: Promise<SpotLibrary> | undefined;
-export function getLibrary() {
+export function getBaseLibrary() {
   return (cache ??= fetch(datasetPath, { credentials: "omit" })
     .then(async (r) => {
       if (!r.ok) throw Error();
@@ -119,33 +121,120 @@ export function getLibrary() {
       throw Error("机位库未加载，可继续在线查询或输入坐标。");
     }));
 }
+export function asViewpoint(s: Spot): Viewpoint {
+  const p = s.point;
+  return {
+    name: p.name,
+    province: p.province!,
+    latitude: p.latitudeWgs84,
+    longitude: p.longitudeWgs84,
+    scene: s.scene,
+    aliases: [s.neighbor, s.localities, ...s.aliases].filter(Boolean).join(" ").slice(0, 200),
+  };
+}
+export function mergeCatalogue(base: SpotLibrary, changes: PublicViewpoints): SpotLibrary {
+  const edits = new Map(changes.verified.map((p) => [p.id, p]));
+  const excluded = new Set(changes.hidden);
+  const all = base.all.filter((s) => !excluded.has(s.point.id) && !edits.has(s.point.id));
+  const regions = new Map<string, Spot[]>();
+  for (const [id, p] of edits) {
+    if (excluded.has(id)) continue;
+    const region = provinces.find((a) => a.name === p.province)?.code;
+    if (!region) continue;
+    const point: SelectedLocation = {
+      id,
+      name: p.name,
+      displayName: p.name,
+      source: "manual",
+      originalSource: "reviewed_viewpoint",
+      dataStatus: "verified",
+      province: p.province,
+      scene: p.scene,
+      sceneLocked: true,
+      latitudeWgs84: p.latitude,
+      longitudeWgs84: p.longitude,
+      coordinateSource: "机位库 · " + p.province + " · 人工核验 · WGS84",
+    };
+    all.push({
+      point,
+      region,
+      title: fold(p.name),
+      aliases: p.aliases
+        .split(/[\s|,，;；]+/)
+        .filter(Boolean)
+        .map(fold),
+      keywords: [],
+      scene: p.scene,
+      kind: "view",
+      neighbor: "",
+      localities: "",
+      context: "",
+    });
+  }
+  for (const item of all) {
+    if (!regions.has(item.region)) regions.set(item.region, []);
+    regions.get(item.region)!.push(item);
+  }
+  return { all, regions };
+}
+// Reuse the immutable dataset. Recheck moderations each time the picker opens.
+let loading: Promise<SpotLibrary> | undefined;
+export function getLibrary() {
+  return (loading ??= Promise.all([
+    getBaseLibrary(),
+    publicApiFetch<PublicViewpoints>("/maps/viewpoints", { cache: "no-store" }),
+  ])
+    .then(([base, changes]) => mergeCatalogue(base, changes))
+    .finally(() => {
+      loading = undefined;
+    }));
+}
 const byName = new Intl.Collator("zh-CN");
 export function findSpots(library: SpotLibrary, opts: SpotQuery) {
   const { area, scene, near } = opts;
   const query = fold(opts.keyword);
   const pool = area === "near" || !area ? library.all : library.regions.get(area) ?? [];
   const found = [];
+  const namedProvince = provinces.find((r) => query.startsWith(r.name));
   for (const s of pool) {
     if (scene && s.scene !== scene) continue;
+    if (namedProvince && namedProvince.code !== s.region) continue;
     const { point: p, title, aliases, context } = s;
     const province = p.province!;
     const key = query.startsWith(province)
       ? query.slice(province.length).replace(/^[省市]/, "")
       : query;
+    const neighborhood = key
+      ? [...s.keywords, ...s.localities.split(" "), ...aliases].filter(Boolean)
+      : [];
+    const qualified =
+      key &&
+      neighborhood.some((word) => {
+        const prefix = fold(word).replace(/[市县区镇]$/, "");
+        if (!prefix || !key.startsWith(prefix)) return false;
+        const rest = key.slice(prefix.length).replace(/^[市县区镇]/, "");
+        return (
+          !!rest &&
+          (title.includes(rest) || aliases.some((a) => a.includes(rest)) || context.includes(rest))
+        );
+      });
     const exact =
       title === key || aliases.includes(key) || title === query || aliases.includes(query);
     const directContext = !!key && s.keywords.includes(key);
     const partial = key && (title.includes(key) || aliases.some((a) => a.includes(key)));
     const related =
       key &&
-      (s.localities.includes(key) ||
+      (qualified ||
+        s.localities.includes(key) ||
         (context && (context.includes(key) || (s.keywords.at(-1) + title).includes(key))));
     if (key && !exact && !partial && !related) continue;
     const distance = near ? distanceMeters(near, p) : Infinity;
     if (area === "near" && distance > 10000) continue;
     const score =
-      (exact ? 100 : directContext ? 79 : partial ? 65 : related ? 45 : 0) +
+      (exact ? 100 : qualified ? 85 : directContext ? 79 : partial ? 65 : related ? 45 : 0) +
       (s.kind === "view" ? 6 : 0) +
+      (p.dataStatus === "verified" ? 22 : 0) +
+      (/观景台|拍摄点|摄影点|摄影平台/.test(p.name) ? 4 : 0) +
       (title === "未命名观景点" ? -10 : 0) +
       (s.neighbor ? 5 : 0);
     found.push({ ...s, distance, score, related: Boolean(related && !exact && !partial) });

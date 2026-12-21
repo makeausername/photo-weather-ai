@@ -2,6 +2,18 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model ViewpointReview {
+  id String @id
+  revision Int
+  state String
+  point Json
+  published Json @default("{}")
+  hidden Boolean @default(false)
+  note String
+  updatedAt DateTime @updatedAt
+  @@map("viewpoint_reviews")
+}
+
 model MapServiceConfig {
   id Int @id
   revision Int

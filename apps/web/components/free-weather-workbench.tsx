@@ -29,9 +29,15 @@ import { buildPhotographyOutlook } from "../app/forecast/photography-outlook";
 import { PointImportPanel } from "./point-import-panel";
 import { SpotPicker } from "./spot-picker";
 import "./spot-picker.css";
-import { commercial, placeAddress, searchLocations, type LookupResult } from "./location-lookup";
+import {
+  groupPlaces,
+  commercial,
+  placeAddress,
+  searchLocations,
+  type LookupResult,
+} from "./location-lookup";
 import { CoordinateForm, InspectPosition, TerrainCheck } from "./position-check";
-import { distanceLabel, provinces } from "./position-tools";
+import { distanceMeters, distanceLabel, provinces } from "./position-tools";
 import { publicApiFetch } from "./api-client";
 import {
   buildForecastRequestPayload,
@@ -138,6 +144,7 @@ export function FreeWeatherWorkbench({
   const [picker, setPicker] = useState<"library" | "import" | null>(null);
   const [refine, setRefine] = useState<SelectedLocation>();
   const [preview, inspect] = useState<SelectedLocation | null>(null);
+  const [anchor, setAnchor] = useState<SelectedLocation | null>(null);
   const [area, setArea] = useState("");
   const [cities, setCities] = useState<LookupResult["cities"]>([]);
   const [fallback, setFallback] = useState<LookupResult["fallback"]>("off");
@@ -384,6 +391,7 @@ export function FreeWeatherWorkbench({
     }
   }
   function choose(next: SelectedLocation) {
+    setCandidate(null);
     clearLookup();
     setPicker(null);
     setArea("");
@@ -634,6 +642,37 @@ export function FreeWeatherWorkbench({
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   }
+  const clusters = useMemo(
+    () => groupPlaces(search.trim(), places, anchor ?? undefined),
+    [places, search, anchor],
+  );
+  const suggested =
+    anchor &&
+    !area &&
+    places[0]?.source === "tianditu" &&
+    places.every((p) => commercial(p) || distanceMeters(anchor, p) > 30000)
+      ? provinces.find((p) => p.name === anchor.province)
+      : undefined;
+  const placeButton = (place: SearchPlace) => (
+    <button
+      key={place.id}
+      type="button"
+      onClick={() => inspect(selectedLocationFromSearchResult(place))}
+    >
+      <strong>
+        {place.name}
+        {commercial(place) ? " · 商户参考" : ""}
+      </strong>
+      <span>{placeAddress(place)}</span>
+      {anchor && <small>距机位库参考点 {distanceLabel(anchor, place)}</small>}
+      <small>
+        {location && "距当前机位 " + distanceLabel(location, place) + " · "}
+        {place.locationType === "area" && "区域中心 · "}
+        {place.latitudeWgs84.toFixed(5)}, {place.longitudeWgs84.toFixed(5)} ·{" "}
+        {selectedLocationFromSearchResult(place).coordinateSource}
+      </small>
+    </button>
+  );
   const controls = location && (
     <>
       <div className="pw-locationbar">
@@ -642,9 +681,11 @@ export function FreeWeatherWorkbench({
           className="pw-location pw-location-toggle"
           ref={locationButton}
           aria-label={
-            "更换地点，当前" +
-            location.name +
-            (location.originalSource === "local_preset" ? "，示例机位" : "")
+            candidate
+              ? "更换地点，待确认" + candidate.name
+              : "更换地点，当前" +
+                location.name +
+                (location.originalSource === "local_preset" ? "，示例机位" : "")
           }
           aria-expanded={searchOpen}
           onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
@@ -652,27 +693,33 @@ export function FreeWeatherWorkbench({
           <WeatherGlyph name="pin" />
           <span className="ridge-name">
             <strong>
-              <span>{location.name}</span>
+              <span>{candidate?.name ?? location.name}</span>
               <span className="pw-change-label">⌄</span>
             </strong>
-            {location.originalSource === "local_preset" && <small>示例机位</small>}
+            {candidate ? (
+              <small>待确认机位</small>
+            ) : (
+              location.originalSource === "local_preset" && <small>示例机位</small>
+            )}
           </span>
         </button>
         {view === "sun" && result && (
           <PhaseSwitch phase={phase} onChange={(p) => setSelection(date, p)} />
         )}
-        <div className="pw-location-actions">
-          <button
-            className="pw-iconbutton pw-favorite"
-            type="button"
-            aria-label={favored ? "取消收藏当前地点" : "收藏当前地点"}
-            aria-pressed={favored}
-            onClick={() => persist(toggleFavorite(library, location))}
-          >
-            <WeatherGlyph name="star" />
-            <span>{favored ? "已收藏" : "收藏"}</span>
-          </button>
-        </div>
+        {!candidate && (
+          <div className="pw-location-actions">
+            <button
+              className="pw-iconbutton pw-favorite"
+              type="button"
+              aria-label={favored ? "取消收藏当前地点" : "收藏当前地点"}
+              aria-pressed={favored}
+              onClick={() => persist(toggleFavorite(library, location))}
+            >
+              <WeatherGlyph name="star" />
+              <span>{favored ? "已收藏" : "收藏"}</span>
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
@@ -895,7 +942,7 @@ export function FreeWeatherWorkbench({
           <InspectPosition
             key={preview.id}
             point={preview}
-            onScene={(scene) => inspect({ ...preview, scene })}
+            onScene={(scene) => inspect({ ...preview, scene, sceneLocked: true })}
             reverse={!!policy && policy.reverse !== "off"}
             confirm={() => choose(preview)}
             refine={
@@ -922,6 +969,8 @@ export function FreeWeatherWorkbench({
           picker !== "import" &&
           (picker === "library" || search.trim().length >= 2) && (
             <SpotPicker
+              onAnchor={setAnchor}
+              onFilterChange={() => inspect(null)}
               key={picker ?? "suggest"}
               keyword={search.trim()}
               area={area}
@@ -978,26 +1027,33 @@ export function FreeWeatherWorkbench({
             在线结果均疑似商户。建议使用机位库或在地图上确认实际拍摄位置。
           </p>
         )}
+        {suggested && (
+          <div className="pw-scope">
+            <span>在线结果可能是异地同名地点</span>
+            <button
+              type="button"
+              onClick={() => {
+                setArea(suggested.code);
+                void runSearch(false, suggested.code);
+              }}
+            >
+              限定{suggested.name}再查
+            </button>
+          </div>
+        )}
         {places.length > 0 && (
           <ul className="pw-searchresults">
-            {places.map((place) => (
-              <li key={place.id}>
-                <button
-                  type="button"
-                  onClick={() => inspect(selectedLocationFromSearchResult(place))}
-                >
-                  <strong>
-                    {place.name}
-                    {commercial(place) ? " · 商户参考" : ""}
-                  </strong>
-                  <span>{placeAddress(place)}</span>
-                  <small>
-                    {location && "距当前机位 " + distanceLabel(location, place) + " · "}
-                    {place.locationType === "area" && "区域中心 · "}
-                    {place.latitudeWgs84.toFixed(5)}, {place.longitudeWgs84.toFixed(5)} ·{" "}
-                    {selectedLocationFromSearchResult(place).coordinateSource}
-                  </small>
-                </button>
+            {clusters.map(({ primary, others, spread }) => (
+              <li key={primary.id}>
+                {placeButton(primary)}
+                {!!others.length && (
+                  <details className="pw-cluster">
+                    <summary>
+                      {spread ? "同名不同位置" : "相邻结果"} · 另有 {others.length} 处
+                    </summary>
+                    {others.map(placeButton)}
+                  </details>
+                )}
               </li>
             ))}
           </ul>
@@ -1030,7 +1086,7 @@ export function FreeWeatherWorkbench({
         )}
       </section>
       {(!result || view !== "sun") && controls}
-      {searchOpen && position}
+      {searchOpen && !candidate && position}
       {notice && (
         <p role="status" className="pw-muted-note">
           {notice}
@@ -1042,7 +1098,7 @@ export function FreeWeatherWorkbench({
             <p className="pw-eyebrow">{headings[view][0]}</p>
             <h1>{headings[view][1]}</h1>
           </div>
-          {result && (
+          {result && !candidate && (
             <div className="pw-date-tabs" aria-label="预报日期">
               {dates.map((day) => (
                 <button
@@ -1059,8 +1115,8 @@ export function FreeWeatherWorkbench({
           )}
         </div>
       )}
-      {location && (!result || view !== "sun") && status}
-      {busy && result && (
+      {location && !candidate && (!result || view !== "sun") && status}
+      {busy && !candidate && result && (
         <span className="pw-refresh-note" role="status">
           正在更新预报…
         </span>
@@ -1075,7 +1131,7 @@ export function FreeWeatherWorkbench({
           </div>
         </section>
       )}
-      {error && (
+      {error && !candidate && (
         <section className="pw-panel pw-error" role="alert">
           <h2>{result ? "更新失败，以下为上次预报" : "暂时没能获取这次预报"}</h2>
           <p>{error}</p>
@@ -1232,7 +1288,7 @@ export function FreeWeatherWorkbench({
       )}
       {result && !candidate && view !== "sun" && available && <DataStatus result={result} />}
       {result && !candidate && view !== "sun" && !searchOpen && position}
-      {result && (
+      {result && !candidate && (
         <>
           {view === "sun" && (
             <>

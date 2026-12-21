@@ -565,6 +565,7 @@ export type TerrainElevationCacheRecord = {
 };
 
 export type DatabaseClient = {
+  readonly viewpointReview?: PrismaClient["viewpointReview"];
   readonly mapServiceConfig?: PrismaClient["mapServiceConfig"];
   readonly mapUsageDay?: PrismaClient["mapUsageDay"];
   readonly supportConfig?: PrismaClient["supportConfig"];

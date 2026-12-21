@@ -40,6 +40,7 @@ describe("free admin workspace", () => {
       "/admin/terrain",
       "/admin/monitor",
       "/admin/providers/geo",
+      "/admin/viewpoints",
       "/admin/calibration",
       "/admin/audit",
       "/admin/settings",

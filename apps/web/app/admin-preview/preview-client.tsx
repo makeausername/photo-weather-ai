@@ -2,6 +2,7 @@
 import "../admin/operations.css";
 import { AdminDataContext } from "../admin/components/admin-data-context";
 import { AdminTerrain } from "../admin/components/admin-terrain";
+import { AdminViewpoints } from "../admin/components/admin-viewpoints";
 import { AdminMonitor } from "../admin/components/admin-monitor";
 import { AdminShell } from "../admin/components/admin-shell";
 import { SupportSettingsNav } from "../admin/components/support-settings-nav";
@@ -26,6 +27,7 @@ export const previewSections = {
     description: "配置地图底图、地点搜索和坐标服务。",
   },
   terrain: { title: "地形数据", description: "机位诊断" },
+  viewpoints: { title: "摄影机位", description: "浏览原始机位，预览模式不修改数据。" },
   monitor: { title: "服务监控", description: "服务采样与响应时间" },
   settings: { title: "网站设置", description: "管理网站基本信息和显示偏好。" },
   audit: { title: "操作日志", description: "查看配置变更与后台任务记录。" },
@@ -42,6 +44,7 @@ export function AdminPreviewClient({
       <AdminShell {...heading}>
         {section === "" && <AdminDashboardClient />}
         {section === "terrain" && <AdminTerrain />}
+        {section === "viewpoints" && <AdminViewpoints />}
         {section === "monitor" && <AdminMonitor />}
         {section === "providers/weather" && (
           <>

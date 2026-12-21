@@ -9,7 +9,7 @@ import {
   systems,
   terrainAdvice,
   scenes,
-  sceneOf,
+  terrainScene,
   type PhotoScene,
   type System,
   type TerrainEvidence,
@@ -113,27 +113,13 @@ export function NearbyPlace({ point }: { point: SelectedLocation }) {
   );
 }
 
-export function SceneChoice({
+export function TerrainCheck({
   point,
   onChange,
 }: {
   point: SelectedLocation;
-  onChange: (s: PhotoScene) => void;
+  onChange?: (s: PhotoScene) => void;
 }) {
-  return (
-    <label className="pw-scene">
-      拍摄场景
-      <select value={sceneOf(point)} onChange={(e) => onChange(e.target.value as PhotoScene)}>
-        {Object.entries(scenes).map(([id, name]) => (
-          <option value={id} key={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-export function TerrainCheck({ point }: { point: SelectedLocation }) {
   const [data, set] = useState<TerrainEvidence | null>();
   const { latitudeWgs84: latitude, longitudeWgs84: longitude } = point;
   useEffect(() => {
@@ -159,38 +145,57 @@ export function TerrainCheck({ point }: { point: SelectedLocation }) {
       controller.abort();
     };
   }, [latitude, longitude]);
+  const scene = terrainScene(point, data);
+  const choice = onChange && (
+    <label className="pw-scene">
+      拍摄场景
+      <select value={scene} onChange={(e) => onChange(e.target.value as PhotoScene)}>
+        {Object.entries(scenes).map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   if (!data)
     return (
-      <div className="pw-dem" role="status">
-        {data === null
-          ? "本地地形数据不足或暂不可用，请核对坐标后继续。"
-          : "正在核对机位海拔和周边地形…"}
-      </div>
+      <>
+        {choice}
+        <div className="pw-dem" role="status">
+          {data === null
+            ? "本地地形数据不足或暂不可用，请核对坐标后继续。"
+            : "正在核对机位海拔和周边地形…"}
+        </div>
+      </>
     );
   const { low, high, elevation, nearRelief, ridgeBearing, rays } = data;
   const percent =
     high === low ? 50 : Math.min(100, Math.max(0, (100 * (elevation - low)) / (high - low)));
-  const warning = terrainAdvice(data, sceneOf(point));
+  const warning = terrainAdvice(data, scene);
   return (
-    <div className="pw-dem" role="status">
-      <div>
-        <strong>海拔约 {Math.round(elevation)} m</strong>
-        <span>100 m 内起伏 {Math.round(nearRelief)} m</span>
+    <>
+      {choice}
+      <div className="pw-dem" role="status">
+        <div>
+          <strong>海拔约 {Math.round(elevation)} m</strong>
+          <span>100 m 内起伏 {Math.round(nearRelief)} m</span>
+        </div>
+        <div className="pw-dem-scale" aria-hidden>
+          <i style={{ left: percent + "%" }} />
+        </div>
+        <div>
+          <span>低 {Math.round(low)} m</span>
+          <span>5 km 采样范围</span>
+          <span>高 {Math.round(high)} m</span>
+        </div>
+        <div title={data.dataset}>
+          本地 DEM · 遮挡采样 {rays}/360 方位
+          {high > elevation + 1 ? " · 最高点 " + ridgeBearing + "°" : ""}
+        </div>
+        {warning && <span role="note">{warning}</span>}
       </div>
-      <div className="pw-dem-scale" aria-hidden>
-        <i style={{ left: percent + "%" }} />
-      </div>
-      <div>
-        <span>低 {Math.round(low)} m</span>
-        <span>5 km 采样范围</span>
-        <span>高 {Math.round(high)} m</span>
-      </div>
-      <div title={data.dataset}>
-        本地 DEM · 遮挡采样 {rays}/360 方位
-        {high > elevation + 1 ? " · 最高点 " + ridgeBearing + "°" : ""}
-      </div>
-      {warning && <span role="note">{warning}</span>}
-    </div>
+    </>
   );
 }
 
@@ -230,8 +235,7 @@ export function InspectPosition({
       <span>
         纬度 {point.latitudeWgs84.toFixed(6)}° · 经度 {point.longitudeWgs84.toFixed(6)}°
       </span>
-      <SceneChoice point={point} onChange={onScene} />
-      <TerrainCheck point={point} />
+      <TerrainCheck point={point} onChange={onScene} />
       <div>
         <button type="button" onClick={confirm}>
           使用该机位

@@ -1,5 +1,6 @@
 import { wgs84ToGcj02 } from "@photo-weather/geo";
 import type { MapSettings } from "@photo-weather/shared";
+import { distanceMeters } from "./position-tools";
 import { fold } from "./spot-library";
 import type { PlaceSearchResult } from "./place-search-card";
 import { apiBaseUrl, publicApiFetch } from "./api-client";
@@ -85,10 +86,48 @@ export function ranking(
     )
   )
     score += 22;
+  if (/摄影基地|取景台|观景台|拍摄点|摄影平台|观日台|日出点/.test(p.name)) score += 33;
+  if (/景区|游览区|风景名胜区/.test(p.address ?? "")) score += 9;
+  if (/书画院|聚景楼|望景楼|度假村|售楼|停车区/.test(p.name) && !exact) score -= 40;
   if (commercial(p) && !unrelated.test(k)) score -= unrelated.test(p.name) ? 145 : 100;
   if (entrance.test(p.name) && !entrance.test(k)) score -= 72;
   if (p.locationType === "area") score -= 18;
   return score;
+}
+type Anchor = Pick<PlaceSearchResult, "latitudeWgs84" | "longitudeWgs84">;
+export function groupPlaces(
+  keyword: string,
+  results: readonly PlaceSearchResult[],
+  anchor?: Anchor,
+) {
+  const rank = (p: PlaceSearchResult) => {
+    const d = anchor ? distanceMeters(anchor, p) : Infinity;
+    return ranking(keyword, p) + (d < 1500 ? 65 : d < 15000 ? 38 : 0);
+  };
+  const groups: { primary: PlaceSearchResult; others: PlaceSearchResult[]; spread: boolean }[] = [];
+  for (const p of [...results].sort((a, b) => rank(b) - rank(a))) {
+    const group = groups.find(({ primary: a }) => {
+      if (
+        a.source !== p.source ||
+        a.locationType !== p.locationType ||
+        commercial(a) !== commercial(p)
+      )
+        return false;
+      const d = distanceMeters(a, p),
+        sameName = fold(a.name) === fold(p.name);
+      const addr = placeAddress(a);
+      return (
+        (sameName && d <= 120) ||
+        (sameName && !!addr && addr.length >= 6 && addr === placeAddress(p) && d <= 50000) ||
+        (d <= 8 && !!addr && addr === placeAddress(p))
+      );
+    });
+    if (group) {
+      group.others.push(p);
+      if (distanceMeters(group.primary, p) > 120) group.spread = true;
+    } else groups.push({ primary: p, others: [], spread: false });
+  }
+  return groups;
 }
 export function placeAddress(
   p: Pick<PlaceSearchResult, "province" | "city" | "district" | "address">,

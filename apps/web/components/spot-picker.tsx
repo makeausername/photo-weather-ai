@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { groupSpots } from "./spot-groups";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { findSpots, getLibrary, datasetPath, type SpotLibrary } from "./spot-library";
 import { distanceLabel, provinces, scenes, type PhotoScene } from "./position-tools";
 import type { SelectedLocation } from "./selected-location";
@@ -10,13 +11,17 @@ export function SpotPicker({
   location,
   browse,
   onPick,
+  onAnchor,
+  onFilterChange,
   onBrowse,
 }: {
   keyword: string;
   area: string;
   location: SelectedLocation | null;
   browse: boolean;
+  onAnchor: (point: SelectedLocation | null) => void;
   onPick: (point: SelectedLocation) => void;
+  onFilterChange: () => void;
   onBrowse: () => void;
 }) {
   const [library, set] = useState<SpotLibrary>(),
@@ -48,7 +53,22 @@ export function SpotPicker({
         : [],
     [library, scope, keyword, location, browse, scene],
   );
+  useEffect(() => {
+    const first = items[0];
+    const relevant = items.filter((item) => item.score >= 78);
+    onAnchor(
+      !browse &&
+        keyword.length >= 2 &&
+        first &&
+        first.score >= 78 &&
+        relevant.every((item) => item.region === first.region)
+        ? first.point
+        : null,
+    );
+    return () => onAnchor(null);
+  }, [items, browse, keyword, onAnchor]);
   useEffect(() => more(8), [scene, scope, keyword, browse]);
+  const groups = useMemo(() => groupSpots(items), [items]);
   if (error)
     return (
       <div className="pw-scope">
@@ -66,6 +86,40 @@ export function SpotPicker({
     );
   if (!library) return <p role="status">正在读取全国机位库…</p>;
   if (!browse && !items.length) return null;
+  const card = ({
+    point,
+    scene: category,
+    related,
+    neighbor,
+    localities,
+    kind,
+  }: (typeof items)[number]) => (
+    <button type="button" className="pw-spot" key={point.id} onClick={() => onPick(point)}>
+      <span>
+        <strong>{point.name}</strong>
+        <small>
+          {point.dataStatus === "verified"
+            ? "人工核验"
+            : related
+              ? "周边参考"
+              : kind === "view"
+                ? "观景点"
+                : "地标参考"}{" "}
+          · {scenes[category]}
+        </small>
+      </span>
+      <span>
+        {point.province}
+        {neighbor || localities
+          ? " · 邻近 " + (neighbor ? neighbor.split(" ").slice(0, 2).join(" ") : localities)
+          : ""}
+        {location && " · 距当前机位 " + distanceLabel(location, point)}
+      </span>
+      <span>
+        {point.latitudeWgs84.toFixed(5)}, {point.longitudeWgs84.toFixed(5)} · WGS84
+      </span>
+    </button>
+  );
   return (
     <section className="pw-library" aria-label="全国摄影机位库">
       <header>
@@ -75,7 +129,14 @@ export function SpotPicker({
       {browse && <p>输入关键词即可筛选。退出机位库后，可用在线服务查询。</p>}
       {browse && (
         <div className="pw-pair">
-          <select value={region} aria-label="机位库区域" onChange={(e) => narrow(e.target.value)}>
+          <select
+            value={region}
+            aria-label="机位库区域"
+            onChange={(e) => {
+              onFilterChange();
+              narrow(e.target.value);
+            }}
+          >
             <option value="">全国 · {library.regions.size} 个地区</option>
             {location && <option value="near">机位周边 10 km</option>}
             {provinces.map((p) => (
@@ -87,7 +148,10 @@ export function SpotPicker({
           <select
             value={scene}
             aria-label="机位库场景"
-            onChange={(e) => filter(e.target.value as PhotoScene | "")}
+            onChange={(e) => {
+              onFilterChange();
+              filter(e.target.value as PhotoScene | "");
+            }}
           >
             <option value="">全部场景</option>
             {Object.entries(scenes).map(([id, name]) => (
@@ -99,30 +163,18 @@ export function SpotPicker({
         </div>
       )}
       {!items.length && <p>此范围未匹配，试试缩短名称、扩大地区或在地图选点。</p>}
-      {items
-        .slice(0, browse ? limit : 3)
-        .map(({ point, scene: category, related, neighbor, localities, kind }) => (
-          <button type="button" className="pw-spot" key={point.id} onClick={() => onPick(point)}>
-            <span>
-              <strong>{point.name}</strong>
-              <small>
-                {related ? "周边参考" : kind === "view" ? "观景点" : "地标参考"} ·{" "}
-                {scenes[category]}
-              </small>
-            </span>
-            <span>
-              {point.province}
-              {neighbor || localities
-                ? " · 邻近 " + (neighbor ? neighbor.split(" ").slice(0, 2).join(" ") : localities)
-                : ""}
-              {location && " · 距当前机位 " + distanceLabel(location, point)}
-            </span>
-            <span>
-              {point.latitudeWgs84.toFixed(5)}, {point.longitudeWgs84.toFixed(5)} · WGS84
-            </span>
-          </button>
-        ))}
-      {items.length > (browse ? limit : 3) && (
+      {groups.slice(0, browse ? limit : 3).map(({ primary, nearby }) => (
+        <Fragment key={primary.point.id}>
+          {card(primary)}
+          {!!nearby.length && (
+            <details className="pw-cluster">
+              <summary>相邻同名点 · 另有 {nearby.length} 处</summary>
+              {nearby.map(card)}
+            </details>
+          )}
+        </Fragment>
+      ))}
+      {groups.length > (browse ? limit : 3) && (
         <button
           className="pw-more"
           type="button"
@@ -132,7 +184,7 @@ export function SpotPicker({
         </button>
       )}
       <p>
-        分区为近似范围，参考点未逐点实勘。请核对可达性及现场规定。
+        分区为近似范围。人工核验标识仅适用于对应点位。请核对可达性及现场规定。
         <br />
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           © OpenStreetMap 贡献者

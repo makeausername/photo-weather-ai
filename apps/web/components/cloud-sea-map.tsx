@@ -8,7 +8,7 @@ import { apiBaseUrl, publicApiFetch } from "./api-client";
 import { locationKey } from "./free-weather-data";
 
 import { distanceMeters, sceneOf } from "./position-tools";
-import { TerrainCheck, NearbyPlace, SceneChoice } from "./position-check";
+import { TerrainCheck, NearbyPlace } from "./position-check";
 
 export function CloudSeaMap({
   places,
@@ -45,6 +45,12 @@ export function CloudSeaMap({
     setAiming(false);
     setCandidate(null);
     engine.current?.clearCandidate();
+  }
+  function cancelSelection() {
+    resetCandidate();
+    setGroup([]);
+    if (selected) engine.current?.focus();
+    else engine.current?.fit();
   }
   const engine = useRef<MapEngine | null>(null);
   const latest = useRef({ places, selected, onSelect });
@@ -123,7 +129,11 @@ export function CloudSeaMap({
             (locationKey(prev) === locationKey(place) ||
               (prev.id === lastRefinement.current?.id && distanceMeters(prev, place) < 2))
               ? prev
-              : { ...place, scene: prev ? sceneOf(prev) : undefined },
+              : {
+                  ...place,
+                  sceneLocked: prev?.sceneLocked,
+                  scene: prev ? sceneOf(prev) : undefined,
+                },
           );
       },
       select: (place: SelectedLocation) => {
@@ -233,7 +243,7 @@ export function CloudSeaMap({
             aria-pressed={aiming}
             onClick={() => {
               if (aim.current) {
-                resetCandidate();
+                cancelSelection();
                 return;
               }
               if (!engine.current) return;
@@ -244,6 +254,10 @@ export function CloudSeaMap({
               const point = engine.current.center();
               setCandidate({
                 ...point,
+                sceneLocked:
+                  !!selected &&
+                  locationKey(selected) === locationKey(point) &&
+                  selected.sceneLocked,
                 scene:
                   selected && locationKey(selected) === locationKey(point)
                     ? sceneOf(selected)
@@ -261,12 +275,19 @@ export function CloudSeaMap({
           <button type="button" aria-label="缩小地图" onClick={() => engine.current?.zoom(-1)}>
             −
           </button>
-          <button type="button" onClick={() => engine.current?.focus()} disabled={!selected}>
+          <button type="button" onClick={cancelSelection} disabled={!selected}>
             回到
             <br />
             地点
           </button>
-          <button type="button" onClick={() => engine.current?.fit()}>
+          <button
+            type="button"
+            onClick={() => {
+              resetCandidate();
+              setGroup([]);
+              engine.current?.fit();
+            }}
+          >
             全部
             <br />
             地点
@@ -300,11 +321,11 @@ export function CloudSeaMap({
               {candidate.longitudeWgs84.toFixed(5)}° · WGS84
             </small>
           </div>
-          <SceneChoice
+          <TerrainCheck
+            key={"dem" + candidate.id}
             point={candidate}
-            onChange={(scene) => setCandidate({ ...candidate, scene })}
+            onChange={(scene) => setCandidate({ ...candidate, scene, sceneLocked: true })}
           />
-          <TerrainCheck key={"dem" + candidate.id} point={candidate} />
           {config?.reverse && config.reverse !== "off" && (
             <NearbyPlace key={candidate.id} point={candidate} />
           )}
@@ -318,12 +339,7 @@ export function CloudSeaMap({
           >
             查看此处预报
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetCandidate();
-            }}
-          >
+          <button type="button" onClick={cancelSelection}>
             取消
           </button>
         </div>

@@ -7,6 +7,7 @@ const sections = [
   "providers/weather",
   "providers/geo",
   "terrain",
+  "viewpoints",
   "monitor",
   "settings",
   "settings/support",

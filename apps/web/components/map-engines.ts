@@ -173,7 +173,8 @@ export async function createOsmMap(
     );
   });
   const focus = () => {
-    if (selected) map.setView([selected.latitudeWgs84, selected.longitudeWgs84], 13);
+    if (selected)
+      map.setView([selected.latitudeWgs84, selected.longitudeWgs84], 13, { animate: false });
   };
   let labels: MapLabels = {},
     overlay: ReturnType<typeof L.imageOverlay> | undefined;
@@ -390,7 +391,7 @@ export async function createAmap(
     );
   });
   const focus = () => {
-    if (selected) map.setZoomAndCenter(13, position(selected));
+    if (selected) map.setZoomAndCenter(13, position(selected), true);
   };
   let labels: MapLabels = {},
     overlay: unknown;

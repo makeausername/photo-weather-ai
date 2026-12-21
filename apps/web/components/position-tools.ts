@@ -1,10 +1,8 @@
 import { gcj02ToWgs84 } from "@photo-weather/geo";
 import type { SelectedLocation } from "./selected-location";
 
-export const provinces =
-  "11北京 12天津 13河北 14山西 15内蒙古 21辽宁 22吉林 23黑龙江 31上海 32江苏 33浙江 34安徽 35福建 36江西 37山东 41河南 42湖北 43湖南 44广东 45广西 46海南 50重庆 51四川 52贵州 53云南 54西藏 61陕西 62甘肃 63青海 64宁夏 65新疆 71台湾 81香港 82澳门"
-    .split(" ")
-    .map((s) => ({ name: s.slice(2), code: "156" + s.slice(0, 2) + "0000" }));
+import { viewpointRegions, viewpointScenes } from "@photo-weather/shared";
+export const provinces = viewpointRegions;
 export const systems = ["WGS84", "CGCS2000", "GCJ-02", "BD-09"] as const;
 export type System = (typeof systems)[number];
 export function parsePoint(
@@ -70,14 +68,7 @@ export type TerrainEvidence = {
   ridgeBearing: number;
   rays: number;
 };
-export const scenes = {
-  general: "综合",
-  mountain: "山峰",
-  lake: "湖泊河流",
-  coast: "海岸",
-  city: "城市",
-  valley: "峡谷草原",
-} as const;
+export const scenes = viewpointScenes;
 export type PhotoScene = keyof typeof scenes;
 export function inferScene(name: string): PhotoScene {
   if (
@@ -86,10 +77,11 @@ export function inferScene(name: string): PhotoScene {
     )
   )
     return "coast";
+  if (/果子沟|峡谷|山谷|草原|草甸|河谷|大峡|山涧|天坑|峡口/.test(name)) return "valley";
   if (/湖|江畔|江边|河畔|河岸|水库|天池|湿地|河湾|江湾|河滩|瀑布|泸沽|盐池|淖尔|措$/.test(name))
     return "lake";
   if (
-    /广场|公园|城墙|大桥|故宫|古镇|街道|街区|外滩|建筑|老街|城区|天际线|鼓楼|钟楼|中心大厦|万春亭/.test(
+    /广场|公园|城墙|大桥|故宫|古镇|街道|街区|外滩|布达拉宫|建筑|老街|城区|天际线|鼓楼|钟楼|中心大厦|万春亭/.test(
       name,
     )
   )
@@ -100,6 +92,18 @@ export function inferScene(name: string): PhotoScene {
 }
 export function sceneOf(point: SelectedLocation): PhotoScene {
   return point.scene && Object.hasOwn(scenes, point.scene) ? point.scene : inferScene(point.name);
+}
+// Infer only strong relief signals. Elevation alone cannot identify water or city blocks.
+export function terrainScene(point: SelectedLocation, data?: TerrainEvidence | null): PhotoScene {
+  const base = sceneOf(point);
+  if (!data || point.sceneLocked || point.dataStatus === "verified") return base;
+  const span = data.high - data.low;
+  if (/大桥|高架桥|栈桥/.test(point.name) && span >= 450 && data.nearRelief >= 20) return "valley";
+  if (base !== "general" || span < 400) return base;
+  const fraction = (data.elevation - data.low) / span;
+  if (fraction >= 0.77 && data.nearRelief >= 24) return "mountain";
+  if (fraction <= 0.2 && data.nearRelief >= 15) return "valley";
+  return base;
 }
 export function terrainAdvice(
   { low, high, elevation, nearRelief, rays }: TerrainEvidence,

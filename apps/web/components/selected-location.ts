@@ -12,6 +12,7 @@ import type {
 export type SelectedLocationSource = "local_photo_spot" | "amap" | "manual" | "browser_geolocation";
 
 export type SelectedLocation = {
+  readonly sceneLocked?: boolean;
   readonly scene?: PhotoScene;
   readonly id: string;
   readonly name: string;
@@ -94,7 +95,7 @@ type SelectedLocationStorage = Pick<Storage, "getItem" | "removeItem" | "setItem
 // Keep the selected position, never copy a geocoder record into persistent storage.
 export function coordinateOnly(item: SelectedLocation): SelectedLocation {
   if (item.source === "browser_geolocation") {
-    return {...selectedLocationFromBrowserGeolocation(item),scene:item.scene};
+    return {...selectedLocationFromBrowserGeolocation(item),scene:item.scene,sceneLocked:item.sceneLocked};
   }
   if (item.source !== "amap" && item.originalSource !== "amap" && item.originalSource !== "tianditu") return item;
   const pair = item.latitudeWgs84.toFixed(5) + "," + item.longitudeWgs84.toFixed(5);
@@ -102,7 +103,7 @@ export function coordinateOnly(item: SelectedLocation): SelectedLocation {
   return {
     id: "point:" + pair, source: "manual", originalSource: "manual", name, displayName: name,
     latitudeWgs84: item.latitudeWgs84, longitudeWgs84: item.longitudeWgs84,
-    scene:item.scene, coordinateSource: "已选机位 · WGS84", dataStatus: "pending",
+    scene:item.scene,sceneLocked:item.sceneLocked, coordinateSource: "已选机位 · WGS84", dataStatus: "pending",
   };
 }
 

@@ -29,6 +29,7 @@ import { resolveGeoProvider, resolveReverseGeocodeProvider } from "./geo-provide
 import { registerPaymentRoutes } from "./payment-routes.js";
 import { registerSearchRoutes } from "./search-routes.js";
 import { registerMapAdmin } from "./map-admin.js";
+import { registerViewpoints } from "./viewpoint-routes.js";
 import { registerMapRoutes } from "./map-routes.js";
 import { registerPublicSiteRoutes } from "./public-site-routes.js";
 import { registerSupportRoutes } from "./support-routes.js";
@@ -587,6 +588,7 @@ export function buildApiServer(options: ApiServerOptions = {}) {
     env,
   });
   registerMapAdmin(app, { dbClient: options.dbClient, env, authConfig });
+  registerViewpoints(app, {dbClient:options.dbClient, authConfig});
   registerMapRoutes(app, { dbClient: options.dbClient, env });
   registerPublicSiteRoutes(app, options.dbClient);
   registerSupportRoutes(app, { dbClient: options.dbClient, authConfig });

@@ -1,3 +1,23 @@
+.photo-app .pw-workbench .pw-map-selection:not(.pw-map-group) > button {
+  margin: 0;
+  min-height: 44px;
+  scroll-margin-bottom: 96px;
+}
+.photo-app .pw-workbench .pw-map-selection .pw-mainbutton {
+  width: auto;
+  flex: 1 1 auto;
+}
+.photo-app .pw-cluster summary {
+  color: #235744;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 13px 8px;
+  min-height: 44px;
+}
+.photo-app .pw-cluster[open] {
+  border-left: 2px solid #aec4b7;
+  padding-left: 10px;
+}
 .photo-app .pw-pickertools,
 .photo-app .pw-modes {
   display: grid;

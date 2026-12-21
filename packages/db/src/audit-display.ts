@@ -69,6 +69,10 @@ const actionLabels: Record<string, string> = {
   "storage_test.upload": "对象存储测试上传",
   "system_setting.update": "更新系统设置",
   "support.update": "更新自愿支持设置",
+  "viewpoints.draft": "保存机位草稿",
+  "viewpoints.verified": "核验并发布机位",
+  "viewpoints.hidden": "停用摄影机位",
+  "viewpoints.reset": "恢复原始机位",
 };
 
 const providerLabels: Record<string, string> = {
@@ -240,6 +244,9 @@ function targetDisplay(input: {
   }
   if (input.targetType === "provider_config" || input.targetType === "cdn_provider") {
     return providerTargetDisplay(input);
+  }
+  if (input.action.startsWith("viewpoints.")) {
+    return { targetLabel: readAuditString(input, "label") ?? "摄影机位", targetSummary: "摄影机位" };
   }
   if (input.targetType === "system_setting") {
     const label = readAuditString(input, "label") ?? "系统设置";
