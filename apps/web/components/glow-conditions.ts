@@ -17,6 +17,10 @@ export type ViewChoice = {
   horizon?: ForecastHorizon;
   automatic?: boolean;
 };
+// Only carry an explicit date. Automatic suggestions depend on the new station.
+export function choiceForStation(previous: ViewChoice): ViewChoice {
+  return previous.date && previous.automatic === false ? previous : { automatic: true };
+}
 export function readViewChoice(params: URLSearchParams): ViewChoice {
   const date = params.get("pwDay") ?? "",
     p = params.get("pwPhase"),

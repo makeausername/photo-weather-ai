@@ -7,6 +7,7 @@ import { nearbyAddress } from "./location-lookup";
 import {
   parsePoint,
   systems,
+  stationLandform,
   terrainAdvice,
   scenes,
   terrainScene,
@@ -148,7 +149,7 @@ export function TerrainCheck({
   const scene = terrainScene(point, data);
   const choice = onChange && (
     <label className="pw-scene">
-      拍摄场景
+      拍摄主体
       <select value={scene} onChange={(e) => onChange(e.target.value as PhotoScene)}>
         {Object.entries(scenes).map(([id, name]) => (
           <option key={id} value={id}>
@@ -181,6 +182,7 @@ export function TerrainCheck({
           <strong>海拔约 {Math.round(elevation)} m</strong>
           <span>100 m 内起伏 {Math.round(nearRelief)} m</span>
         </div>
+        <div>机位地形 · {stationLandform(data)}</div>
         <div className="pw-dem-scale" aria-hidden>
           <i style={{ left: percent + "%" }} />
         </div>

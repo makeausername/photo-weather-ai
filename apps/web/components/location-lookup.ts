@@ -276,7 +276,7 @@ export async function searchLocations(
 }
 export async function nearbyAddress(point: Point, signal?: AbortSignal) {
   const plan = await resolvePlan("reverse", signal);
-  if (plan.provider === "off") return { available: false };
+  if (plan.provider === "off") return { available: false, provider: "off" } as const;
   if (plan.provider === "tdt_browser")
     return browserLookup(
       plan,
@@ -284,12 +284,13 @@ export async function nearbyAddress(point: Point, signal?: AbortSignal) {
       (data) => {
         if (typeof data.address !== "string") throw Error("地址格式错误");
         const address = label(data.address);
-        return { available: !!address, address, name: address };
+        return { available: !!address, address, name: address, provider: "tianditu" as const };
       },
       signal,
     );
-  return publicApiFetch<{ available: boolean; address?: string; name?: string }>(
+  const info = await publicApiFetch<{ available: boolean; address?: string; name?: string }>(
     "/search/reverse-geocode?lat=" + point.latitude + "&lng=" + point.longitude,
     { signal, cache: "no-store" },
   );
+  return { ...info, provider: plan.provider };
 }

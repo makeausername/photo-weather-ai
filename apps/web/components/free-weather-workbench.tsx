@@ -39,7 +39,13 @@ import {
 import { momentKey, rememberMoment, selectWeatherHour, type MapMoment } from "./finder-state";
 import { CoordinateForm, InspectPosition, TerrainCheck } from "./position-check";
 import { useNearbyTitle } from "./station-context";
-import { distanceMeters, distanceLabel, provinces, sceneContext } from "./position-tools";
+import {
+  distanceMeters,
+  distanceLabel,
+  provinces,
+  shortNearbyTitle,
+  sceneContext,
+} from "./position-tools";
 import { publicApiFetch } from "./api-client";
 import {
   buildForecastRequestPayload,
@@ -81,6 +87,7 @@ import {
   restoreChoice,
   selectWindow,
   type Phase,
+  choiceForStation,
   type ViewChoice,
 } from "./glow-conditions";
 
@@ -406,10 +413,12 @@ export function FreeWeatherWorkbench({
     if (next !== location) {
       setResult(null);
       setError("");
+      // A manually selected day is shared when comparing stations. The
+      // forecast application below validates it against the new coverage.
       if (location) {
-        choice.current = { automatic: true };
-        setAutomatic(true);
-        setDate("");
+        choice.current = choiceForStation(choice.current);
+        setAutomatic(!!choice.current.automatic);
+        setDate(choice.current.date ?? "");
       }
       setLocation(next);
     }
@@ -508,8 +517,10 @@ export function FreeWeatherWorkbench({
   }, [date, location, result]);
   const available = Boolean(result && scoreAvailable(result));
   const mountain = useMountain(view === "map" ? location : null, reload);
-  const nearby = useNearbyTitle(view === "map" ? location : null);
-  const title = nearby ?? location?.name;
+  const address = useNearbyTitle(view === "map" ? location : null);
+  const nearby = address?.title;
+  const shortName = shortNearbyTitle(nearby);
+  const title = shortName ?? location?.name;
   const scene = location
     ? sceneContext(location, stationTerrain(mountain.terrain?.local), nearby)
     : undefined;
@@ -768,7 +779,7 @@ export function FreeWeatherWorkbench({
       </select>
       {showPosition && (
         <p>
-          {title} · WGS84 纬度 {location.latitudeWgs84.toFixed(5)}° 经度{" "}
+          {nearby ?? title} · WGS84 纬度 {location.latitudeWgs84.toFixed(5)}° 经度{" "}
           {location.longitudeWgs84.toFixed(5)}° · {location.coordinateSource}
           {result && (
             <>
@@ -1280,6 +1291,7 @@ export function FreeWeatherWorkbench({
                       mountain,
                       context: scene,
                       title,
+                      address: nearby,
                       moment,
                       saveMoment,
                       result,
@@ -1292,6 +1304,8 @@ export function FreeWeatherWorkbench({
                     }
                   : undefined
               }
+              pinTitle={shortName}
+              pinProvider={address?.provider}
               places={mapPlaces}
               candidate={candidate}
               setCandidate={setCandidate}
@@ -1329,7 +1343,13 @@ export function FreeWeatherWorkbench({
                 {location && <small>取消后返回 {location.name}</small>}
               </aside>
             ) : result ? (
-              <CloudDetail title={title} result={result} date={date} layer={layer} now={now} />
+              <CloudDetail
+                title={nearby ?? title}
+                result={result}
+                date={date}
+                layer={layer}
+                now={now}
+              />
             ) : (
               <aside tabIndex={-1} className="pw-panel pw-map-detail">
                 <h3>{busy ? "正在获取此处预报…" : "选择地点，查看预报"}</h3>

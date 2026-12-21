@@ -259,7 +259,9 @@ export function WeatherPanel({
         {wind && (
           <p className="field-note">
             风况来源 {row.windSource ?? "—"} · 阵风 {metric(row.windGustMs, " m/s", 1)}
-            {row.windConflict ? " · 风况数据有分歧，请复核。" : ""}
+            {row.windConflict
+              ? " · " + (row.windConflictReasons?.join("，") || "风况数据有分歧，请复核。")
+              : ""}
           </p>
         )}
         <small>云量越高颜色越深，斜纹为缺测。山景为示意。</small>

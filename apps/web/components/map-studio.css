@@ -364,3 +364,56 @@
     padding: 6px 10px;
   }
 }
+
+.atlas-site-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-bottom: 3px;
+}
+.atlas-site-pair > span {
+  white-space: nowrap;
+}
+.atlas-model,
+.atlas-address {
+  grid-column: 1 / -1;
+}
+.atlas-model {
+  order: 1;
+}
+.atlas-address {
+  line-height: 1.5;
+}
+.atlas-wind-note b {
+  margin-right: 4px;
+}
+@media (max-width: 720px) {
+  /* Keep focused controls and the expanded forecast above the fixed tab bar. */
+  .photo-app .pw-real-map :is(button, input, select, .atlas-sheet, .atlas-frame) {
+    scroll-margin-block: 8px calc(var(--tab-height, 62px) + 12px);
+  }
+  .photo-app .view-map .pw-real-map[data-mode] .pw-geo-pin.named.is-selected {
+    max-width: min(168px, 54vw);
+  }
+  .photo-app .atlas-sheet .atlas-extra {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 6px 10px;
+    row-gap: 7px;
+  }
+  .photo-app .atlas-handle {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+@media (max-width: 720px) and (max-height: 750px) {
+  /* On a short screen leave room for the rail without shrinking touch targets. */
+  .photo-app .view-map.has-place .pw-real-map[data-mode="field"] .pw-map-viewport,
+  .photo-app .view-map.has-place .pw-real-map[data-mode="ridge"] .pw-map-viewport {
+    height: clamp(224px, 33svh, 267px);
+    min-height: 224px;
+  }
+  .photo-app .atlas-values,
+  .photo-app .atlas-extra {
+    margin-block: 3px 5px;
+  }
+}

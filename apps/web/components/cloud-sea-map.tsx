@@ -20,6 +20,8 @@ import { TerrainCheck, NearbyPlace } from "./position-check";
 
 export function CloudSeaMap({
   places,
+  pinTitle,
+  pinProvider,
   candidate,
   setCandidate,
   refine,
@@ -40,6 +42,8 @@ export function CloudSeaMap({
   readonly scoreLabel?: string;
   readonly children?: React.ReactNode;
   readonly refine?: SelectedLocation;
+  readonly pinTitle?: string;
+  readonly pinProvider?: string;
   readonly places: readonly SelectedLocation[];
   readonly selected: SelectedLocation | null;
   readonly onShowPlaces?: () => void;
@@ -229,8 +233,14 @@ export function CloudSeaMap({
     container.current?.scrollIntoView({ block: "center" });
   }, [loading, refine]);
   useEffect(() => {
-    if (!loading) engine.current?.decorate({ scores, relief: visible ? relief : undefined });
-  }, [loading, scores, relief, visible, config]);
+    // Never forward a geocoder title to a different vendor. The label is
+    // ephemeral and is not part of the point passed to selection handlers.
+    const pin =
+      pinTitle && station && provider === pinProvider
+        ? { key: station, title: pinTitle }
+        : undefined;
+    if (!loading) engine.current?.decorate({ scores, pin, relief: visible ? relief : undefined });
+  }, [loading, scores, relief, visible, config, station, pinProvider, pinTitle, provider]);
   useEffect(() => {
     if (!loading && field) engine.current?.focus(11);
   }, [field, station, loading]);

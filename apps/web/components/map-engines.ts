@@ -6,7 +6,11 @@ import { locationKey } from "./free-weather-data";
 
 import { wgs84ToGcj02 } from "@photo-weather/geo";
 export type Relief = { source?: string; url: string; bounds: [number, number, number, number] };
-export type MapLabels = { scores?: ReadonlyMap<string, number>; relief?: Relief };
+export type MapLabels = {
+  pin?: { key: string; title: string };
+  scores?: ReadonlyMap<string, number>;
+  relief?: Relief;
+};
 export type MapEngine = {
   decorate(labels: MapLabels): void;
   update(places: readonly SelectedLocation[], selected: SelectedLocation | null): void;
@@ -122,7 +126,13 @@ export async function createOsmMap(
       );
       const center = map.containerPointToLatLng([group.x, group.y]);
       const names = group.members
-        .map((p) => (p.originalSource === "amap" ? "所选机位" : p.name))
+        .map((p) =>
+          p.originalSource === "amap"
+            ? "所选机位"
+            : labels.pin?.key === locationKey(p)
+              ? labels.pin.title
+              : p.name,
+        )
         .join("、");
       const marker = L.marker(center, {
         title: names,
@@ -345,7 +355,13 @@ export async function createAmap(
     })) {
       const first = group.members[0]!;
       const names = group.members
-        .map((p) => (p.originalSource === "tianditu" ? "所选机位" : p.name))
+        .map((p) =>
+          p.originalSource === "tianditu"
+            ? "所选机位"
+            : labels.pin?.key === locationKey(p)
+              ? labels.pin.title
+              : p.name,
+        )
         .join("、");
       const active = group.members.some(
         (p) => selected && locationKey(p) === locationKey(selected),

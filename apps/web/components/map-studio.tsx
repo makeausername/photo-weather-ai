@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { HourRail, metric } from "./field-timeline";
 import type { MapMoment } from "./finder-state";
@@ -14,6 +14,7 @@ export type Studio = ComponentProps<typeof MountainPanel> & {
   location: SelectedLocation;
   cloud: boolean;
   title?: string;
+  address?: string;
   moment?: MapMoment;
   saveMoment: (patch: MapMoment) => void;
 };
@@ -133,6 +134,11 @@ export function StationSheet({
   const row = rows[index],
     tz = result.calendarBasis.timezone;
   const [level, settle] = useState(1);
+  const sheet = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (level === 2 && window.matchMedia("(max-width: 720px)").matches)
+      sheet.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [level]);
   const start = useRef<number | null>(null),
     moved = useRef(false);
   const astro = result.astroSummaries.find((a) => a.date === date);
@@ -143,7 +149,7 @@ export function StationSheet({
       : location.elevationMeters);
   const snap = (v: number) => settle(Math.min(2, Math.max(0, v)));
   return (
-    <section className="atlas-sheet" data-stop={level} aria-label="机位预报">
+    <section ref={sheet} className="atlas-sheet" data-stop={level} aria-label="机位预报">
       <button
         type="button"
         aria-label="调整机位面板高度"
@@ -184,11 +190,7 @@ export function StationSheet({
         }}
       >
         <span className="atlas-station">
-          <b>
-            {studio.title?.endsWith("附近") && studio.title.length > 10
-              ? "…" + studio.title.slice(-9)
-              : studio.title ?? location.name}
-          </b>
+          <b>{studio.title ?? location.name}</b>
           <small>
             {location.latitudeWgs84.toFixed(5)}° · {location.longitudeWgs84.toFixed(5)}°
           </small>
@@ -221,21 +223,30 @@ export function StationSheet({
           </div>
           <Rail studio={studio} field={field} />
           <p className="atlas-context">
-            <b>
-              {location.sceneLocked
-                ? "已选"
-                : location.dataStatus === "verified"
+            <span className="atlas-site-pair">
+              <span>
+                机位 <b>{studio.context.landform}</b>
+              </span>
+              <span>
+                主体 <b>{studio.context.label}</b> ·{" "}
+                {location.dataStatus === "verified"
                   ? "已核验"
-                  : "参考"}{" "}
-              · {studio.context.label}
-            </b>{" "}
+                  : location.sceneLocked
+                    ? "已选"
+                    : "参考"}
+              </span>
+            </span>
             {studio.context.tip}
           </p>
           {row?.windConflict && (
-            <p className="atlas-wind-note">风况数据有分歧，请复核风速和阵风。</p>
+            <p className="atlas-wind-note">
+              <b>风况提示</b>{" "}
+              {row.windConflictReasons?.join("，") || "来源有分歧，请复核风速和阵风。"}
+            </p>
           )}
           {level === 2 && (
             <div className="atlas-extra">
+              {studio.address && <span className="atlas-address">附近参考 · {studio.address}</span>}
               <span>
                 {local ? "DEM 高程" : "参考海拔"} <b>{metric(elevation, " m")}</b>
               </span>
@@ -246,7 +257,17 @@ export function StationSheet({
                 阵风 <b>{metric(row?.windGustMs, " m/s", 1)}</b>
               </span>
               <span>
-                风况来源 <b>{row?.windSource ?? "—"}</b>
+                能见度{" "}
+                <b>
+                  {metric(
+                    row?.visibilityMeters == null ? null : row.visibilityMeters / 1000,
+                    " km",
+                    1,
+                  )}
+                </b>
+              </span>
+              <span className="atlas-model">
+                风况来源 <b>{row?.windSource ?? "未标注"}</b>
               </span>
               <span>
                 日出 <b>{localTime(astro?.sunrise ?? undefined, tz)}</b>

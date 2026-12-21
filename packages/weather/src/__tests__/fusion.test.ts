@@ -17,6 +17,43 @@ const coordinates = {
 } as const;
 
 describe("coherent hourly wind", () => {
+  it("keeps the winning wind model and distinct reasons through family fusion", () => {
+    const h = fuse(
+      bundle(
+        "open_meteo",
+        "云层分层辅助",
+        hour({ windSpeed: 3, windDirection: 355, windGust: 6 }),
+        { modelName: "icon_global" },
+      ),
+      bundle(
+        "open_meteo",
+        "云层分层补全",
+        hour({ windSpeed: 8, windDirection: 175, windGust: 15 }),
+        { modelName: "gfs_global" },
+      ),
+      bundle("qweather", "和风天气", hour({ providerCode: "qweather", windSpeed: 9, windGust: 1 })),
+    ).fusedHourly[0]!;
+    expect(h.windSource).toBe(
+      h.windSpeed === 3 ? "Open-Meteo · ICON Global" : "Open-Meteo · GFS Global",
+    );
+    expect(h.windConflictReasons).toEqual(
+      expect.arrayContaining([
+        "风向相差至少 90°",
+        "风速相差至少 4 m/s",
+        "阵风相差至少 6 m/s",
+        "已剔除低于风速的阵风",
+      ]),
+    );
+  });
+  it.each([
+    ["best_match", "Open-Meteo · 自动匹配"],
+    ["unknown", "Open-Meteo"],
+    ["ecmwf_ifs025", "Open-Meteo · ECMWF IFS 0.25°"],
+  ])("does not guess the model for %s", (modelName, expected) => {
+    const h = fuse(bundle("open_meteo", "云层分层补全", hour(), { modelName })).fusedHourly[0]!;
+    expect(h.windSource).toBe(expected);
+    expect(h.windConflictReasons).toBeUndefined();
+  });
   it("aligns equivalent UTC and China timestamps without combining adjacent hours", () => {
     const result = fuse(
       bundle(

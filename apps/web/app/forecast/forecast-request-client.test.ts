@@ -649,13 +649,13 @@ describe("forecast request client", () => {
 
     const currentKey = sessionStorage
       .dumpKeys()
-      .find((key) => key.startsWith("photo_weather_forecast_calculation:v14:"));
+      .find((key) => key.startsWith("photo_weather_forecast_calculation:v15:"));
     expect(currentKey).toBeDefined();
     const currentRecord = sessionStorage.getItem(currentKey!);
     expect(currentRecord).not.toBeNull();
     sessionStorage.removeItem(currentKey!);
     sessionStorage.setItem(
-      currentKey!.replace(":v14:", ":v8:"),
+      currentKey!.replace(":v15:", ":v14:"),
       currentRecord!.replace('"version":13', '"version":8'),
     );
     clearForecastRequestClientCachesForTest();

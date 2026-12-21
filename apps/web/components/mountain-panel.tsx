@@ -200,7 +200,7 @@ export function MountainPanel({
     <section className="mountain-profile">
       <div className="field-block">
         <div className="field-title">
-          <h2>机位与{context.subject}云层</h2>
+          <h2>机位与{context.area}云层</h2>
           <span>
             {row ? localTime(row.time, tz) : "无预报"} ·{" "}
             {local ? (context.valley ? "谷地方向" : "低点方向") : "东西剖面"}
@@ -218,7 +218,7 @@ export function MountainPanel({
                     ? "接近估算云顶"
                     : (delta > 0 ? "高出云顶约 " : "低于云顶约 ") + metric(Math.abs(delta), " m")
                   : column?.state === "clear"
-                    ? context.subject + "低云不集中"
+                    ? context.area + "低云不集中"
                     : column?.state === "open"
                       ? "云顶高度待确认"
                       : "暂无云层高度"}

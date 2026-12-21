@@ -68,6 +68,26 @@ export function nearbyTitle(address?: string) {
     ? label.slice(0, 48) + "附近"
     : undefined;
 }
+// Preserve the landmark or street. Distance and direction are relative
+// offsets, not parts of a station name. Keep the original as secondary text.
+export function shortNearbyTitle(address?: string) {
+  const raw = address?.replace(/附近$/, "").trim();
+  if (!raw) return;
+  const base = raw.replace(/(?:[东西南北]{1,2}(?:侧|方向)?)?约?\d+(?:\.\d+)?(?:公里|千米|米)$/, "");
+  let name = base;
+  for (const prefix of [
+    /^.+?(?:省|自治区|特别行政区)/,
+    /^.+?(?:自治州|地区|盟)/,
+    /^.+?市/,
+    /^.+?(?:自治县|县|旗|区)/,
+    /^.+?(?:街道|镇|乡)/,
+    /^.+?(?:游览区|风景区|景区)/,
+  ]) {
+    const rest = name.replace(prefix, "").trim();
+    if (rest.length >= 2 && !/^\d+号?$/.test(rest)) name = rest;
+  }
+  return name && !/^[\d.号\s]+$/.test(name) ? name + "附近" : undefined;
+}
 type Coordinates = Pick<SelectedLocation, "latitudeWgs84" | "longitudeWgs84">;
 export function distanceMeters(from: Coordinates, to: Coordinates) {
   const k = Math.PI / 180,
@@ -127,26 +147,44 @@ export function inferScene(name: string): PhotoScene {
 export function sceneOf(point: SelectedLocation): PhotoScene {
   return point.scene && Object.hasOwn(scenes, point.scene) ? point.scene : inferScene(point.name);
 }
-// Infer only strong relief signals. Elevation alone cannot identify water or city blocks.
+// The terrain describes the observer, never the subject or the address.
+export function stationLandform(data?: TerrainEvidence | null) {
+  if (!data) return "地形待确认";
+  const { low, high, elevation, nearRelief } = data;
+  if (![low, high, elevation, nearRelief].every(Number.isFinite) || high < low || nearRelief < 0)
+    return "地形待确认";
+  const span = high - low;
+  if (data.seaLevelPatch && Math.abs(elevation) <= 30 && Math.abs(low) <= 5) return "近海低地";
+  if (span <= 120) return "平缓地形";
+  if (span < 400) return "起伏地形";
+  const position = (elevation - low) / span;
+  if (position >= 0.77 && nearRelief >= 24) return "山地高处";
+  if (position <= 0.2) return nearRelief >= 15 ? "山谷低处" : "谷底平地";
+  return "山地坡面";
+}
+
+// Suggest a subject when no explicit or named subject is available.
 export function terrainScene(point: SelectedLocation, data?: TerrainEvidence | null): PhotoScene {
   const base = sceneOf(point);
   if (!data || point.sceneLocked || point.dataStatus === "verified") return base;
-  const span = data.high - data.low;
   if (
     (base === "city" || base === "general") &&
     /大桥|高架桥|栈桥/.test(point.name) &&
-    span >= 450 &&
+    data.high - data.low >= 450 &&
     data.nearRelief >= 20
   )
     return "valley";
   if (base !== "general") return base;
-  if (data.seaLevelPatch && Math.abs(data.elevation) <= 30 && Math.abs(data.low) <= 5)
-    return "coast";
-  if (span < 400) return base;
-  const fraction = (data.elevation - data.low) / span;
-  if (fraction >= 0.77 && data.nearRelief >= 24) return "mountain";
-  if (fraction <= 0.2 && data.nearRelief >= 15) return "valley";
-  return base;
+  switch (stationLandform(data)) {
+    case "近海低地":
+      return "coast";
+    case "山地高处":
+      return "mountain";
+    case "山谷低处":
+      return "valley";
+    default:
+      return base;
+  }
 }
 export function sceneContext(point: SelectedLocation, data?: TerrainEvidence, nearby?: string) {
   const base = sceneOf(point);
@@ -155,23 +193,20 @@ export function sceneContext(point: SelectedLocation, data?: TerrainEvidence, ne
   const subjectName = nearby?.replace(/附近$/, "").replace(/^.*[省市区县旗]/, "");
   const hint = subjectName && unnamedStation(point) ? inferScene(subjectName) : "general";
   const scene = terrainScene(
-    !point.sceneLocked && base === "general" && hint !== "general"
+    !point.sceneLocked &&
+      point.dataStatus !== "verified" &&
+      base === "general" &&
+      hint !== "general"
       ? { ...point, scene: hint }
       : point,
     data,
   );
-  const flat = scene === "general" && !point.sceneLocked && !!data && data.high - data.low <= 120;
-  const label = flat ? "平缓地形" : scenes[scene];
-  const valley = ["valley", "mountain", "terrace", "snow"].includes(scene);
-  const subject = valley
-    ? "谷地"
-    : scene === "coast"
-      ? "岸线周边"
-      : scene === "lake"
-        ? "水域周边"
-        : scene === "city" || scene === "night"
-          ? "城区"
-          : "周边";
+  const landform = stationLandform(data);
+  const label = scenes[scene];
+  const valley = ["山地高处", "山地坡面", "山谷低处"].includes(landform);
+  // The section plots the DEM low point. A lake subject does not imply the
+  // sampled atmosphere is over that lake.
+  const area = valley ? "谷地" : landform === "近海低地" ? "岸线周边" : "周边";
   const tips: Partial<Record<PhotoScene, string>> = {
     coast: "核对海平线、海雾与潮位。低云不能直接判定海雾。",
     lake: "核对水岸位置、倒影风速和水面能见度。",
@@ -186,17 +221,20 @@ export function sceneContext(point: SelectedLocation, data?: TerrainEvidence, ne
   return {
     scene,
     label,
-    subject,
+    landform,
+    area,
     valley,
     tip:
-      tips[scene] ??
-      (flat ? "留意近地雾、能见度和地平线遮挡。" : "按周边低点估算云层，拍摄场景可手动指定。"),
+      landform === "山地高处" && scene === "lake"
+        ? "山上拍水面，分别核对山脊风和湖面雾。机位风速不代表水面风速。"
+        : tips[scene] ??
+          (landform === "平缓地形"
+            ? "留意近地雾、能见度和地平线遮挡。"
+            : "按周边低点估算云层，拍摄场景可手动指定。"),
   };
 }
-export function terrainAdvice(
-  { low, high, elevation, nearRelief, rays }: TerrainEvidence,
-  scene: PhotoScene = "mountain",
-) {
+export function terrainAdvice(data: TerrainEvidence, scene: PhotoScene = "mountain") {
+  const { low, high, elevation, nearRelief, rays } = data;
   const warnings: string[] = [];
   if (scene === "coast")
     warnings.push(
@@ -206,9 +244,11 @@ export function terrainAdvice(
     );
   if (scene === "lake")
     warnings.push(
-      nearRelief <= 3
-        ? "附近地形平坦，落点可能在水面，请核对岸边拍摄位置。"
-        : "请核对水岸和拍摄方向，留意水位变化。",
+      stationLandform(data) === "山地高处"
+        ? "机位位于高处。请单独核对湖面风雾和俯拍视线。"
+        : nearRelief <= 3
+          ? "附近地形平坦，落点可能在水面，请核对岸边拍摄位置。"
+          : "请核对水岸和拍摄方向，留意水位变化。",
     );
   if (scene === "night") warnings.push("核对楼层、亮灯时间和江面倒影方向，地形不含近处建筑遮挡。");
   if (scene === "heritage")
