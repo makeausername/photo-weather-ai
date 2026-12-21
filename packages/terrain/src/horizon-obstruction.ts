@@ -165,7 +165,9 @@ export function assessTerrainHorizonObstruction(
       validSampleCount: totalValidSampleCount(matchingSamples.map((sample) => sample.source)),
       usedDirectionalProfile: true,
       nearestAzimuthDeltaDegrees: selected.azimuthDeltaDegrees,
-      sampleDistanceRangeMeters: sampleDistanceRange(matchingSamples.map((sample) => sample.source)),
+      sampleDistanceRangeMeters: sampleDistanceRange(
+        matchingSamples.map((sample) => sample.source),
+      ),
       maxSampleDistanceMeters:
         finiteNumber(selected.source.maxSampleDistanceMeters) ??
         finiteNumber(selected.source.distanceMeters) ??
@@ -240,9 +242,7 @@ export function terrainHorizonAssessmentHasDeterministicClearance(
   );
 }
 
-export function terrainHorizonObstructionStatusZh(
-  level: TerrainHorizonObstructionLevel,
-): string {
+export function terrainHorizonObstructionStatusZh(level: TerrainHorizonObstructionLevel): string {
   switch (level) {
     case "clear":
       return "无遮挡";
@@ -345,11 +345,7 @@ function qualitativeFallbackSummary(input: TerrainHorizonObstructionInput): {
   const exposureType = input.exposureType;
   const viewingDirection = input.viewingDirection;
 
-  if (
-    terrainType === "summit" ||
-    terrainType === "ridge" ||
-    terrainType === "mountain_platform"
-  ) {
+  if (terrainType === "summit" || terrainType === "ridge" || terrainType === "mountain_platform") {
     return {
       terrainType,
       exposureType,
@@ -364,8 +360,7 @@ function qualitativeFallbackSummary(input: TerrainHorizonObstructionInput): {
       terrainType,
       exposureType,
       viewingDirection,
-      summaryZh:
-        "湖面或开阔平台方向遮挡可能较低，但缺少目标方向剖面时只作为低置信度提示。",
+      summaryZh: "湖面或开阔平台方向遮挡可能较低，但缺少目标方向剖面时只作为低置信度提示。",
     };
   }
 
@@ -391,6 +386,21 @@ function normalizeMilkyWayDirectionSamples(input: {
   readonly horizonProfile: TerrainAnalysisSummary["horizonProfile"];
   readonly dataSource: TerrainHorizonDataSource;
 }): readonly TerrainHorizonDirectionSample[] {
+  const skyline = input.horizonProfile.skylineDegrees;
+  if (skyline && input.targetAzimuth !== undefined) {
+    const angle = skyline[Math.round(normalizeAzimuth(input.targetAzimuth)) % 360];
+    return angle == null
+      ? []
+      : [
+          {
+            target: "milky_way",
+            azimuthDegrees: normalizeAzimuth(input.targetAzimuth),
+            horizonAltitudeDegrees: angle,
+            dataSource: "dem_raster",
+            confidence: "medium",
+          },
+        ];
+  }
   const existingSamples = input.horizonProfile.directionSamples ?? [];
   if (existingSamples.length > 0) {
     return existingSamples;
@@ -459,9 +469,13 @@ function pickDiagnosticSample(
     const leftAzimuth = finiteNumber(left.azimuthDegrees);
     const rightAzimuth = finiteNumber(right.azimuthDegrees);
     const leftDelta =
-      leftAzimuth === undefined ? Number.POSITIVE_INFINITY : circularDistanceDegrees(targetAzimuth, leftAzimuth);
+      leftAzimuth === undefined
+        ? Number.POSITIVE_INFINITY
+        : circularDistanceDegrees(targetAzimuth, leftAzimuth);
     const rightDelta =
-      rightAzimuth === undefined ? Number.POSITIVE_INFINITY : circularDistanceDegrees(targetAzimuth, rightAzimuth);
+      rightAzimuth === undefined
+        ? Number.POSITIVE_INFINITY
+        : circularDistanceDegrees(targetAzimuth, rightAzimuth);
     return leftDelta - rightDelta;
   })[0];
 }

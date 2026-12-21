@@ -30,6 +30,7 @@ export const astroServiceTimeoutMessage =
   "天文计算服务响应超时，请稍后重试或提高 ASTRO_SERVICE_TIMEOUT_MS。";
 
 export type AstroServiceConfig = {
+  readonly terrainEnabled?: boolean;
   readonly enabled: boolean;
   readonly configuredUrl: string | null;
   readonly resolvedUrl: string;
@@ -509,7 +510,29 @@ export type AstroServiceTerrainDemProfileQueryInput = {
   readonly sampleCount?: number;
 };
 
+const elevationSample = z.number().finite().min(-500).max(9000);
+const bearing = z.number().int().min(0).max(359);
 const terrainRegionSchema = z.object({
+  landscape: z
+    .object({
+      grid: z.array(elevationSample).length(10201).nullable(),
+      bounds: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+      profile: z.array(elevationSample).length(401).nullable(),
+      valley: z.object({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        z: elevationSample,
+        distance: z.number().min(0).max(5000),
+      }),
+      valleyBearing: bearing,
+      ridgeBearing: bearing,
+      horizon: z.array(z.number().min(-90).max(90).nullable()).length(360),
+      raySamples: z.number().int().positive(),
+      relief10km: z.number().nonnegative().nullable(),
+      relief20km: z.number().nonnegative().nullable(),
+      nearRelief: z.number().nonnegative(),
+    })
+    .nullish(),
   available: z.boolean(),
   reason: z.string().nullable().optional(),
   elevationMeters: z.number().finite().nullable(),
@@ -1710,6 +1733,7 @@ export function resolveAstroServiceConfig(
 
   return {
     enabled: isAstroServiceEnabled(env.ENABLE_ASTRO_SERVICE),
+    ...(env.ENABLE_TERRAIN_DEM === "true" ? { terrainEnabled: true } : {}),
     configuredUrl,
     resolvedUrl,
     logUrl: sanitizeAstroServiceUrlForLog(resolvedUrl),

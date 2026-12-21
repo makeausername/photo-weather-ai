@@ -1,5 +1,9 @@
 # Photo Weather AI
 
+## 全国机位地形
+
+高德地图保持不变。按[全国地形导入和验收](docs/national-terrain.md)先执行 `bash scripts/national-dem.sh plan` 估算空间，支持离线试算、切换与回退。天地图的接口、免费授权范围和待确认项见[替代方案评估](docs/tianditu-evaluation.md)。
+
 ## 同一台服务器运行多个网站
 
 在当前源码目录执行 `sudo bash scripts/install.sh --shared --direct` 可接入公共网关。新站默认域名直连，由 Caddy 自动申请、续期 HTTPS 证书。独立部署使用 `--standalone`。需要 Cloudflare 代理时用 `--cloudflare` 替换 `--direct`，并准备源站证书。更新和恢复沿用原有配置。详见[公共网关与多站点部署](deploy/site-gateway/README.md)。

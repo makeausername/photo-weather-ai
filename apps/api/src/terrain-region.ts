@@ -43,8 +43,14 @@ export function applyTerrainRegion(
       ? "已采样机位周边 1、3、5 公里地形；高差支持机位判断，云顶高度与现场遮挡仍需确认。"
       : "周边地形覆盖不足或海拔数据不一致，云海高差待确认。",
     terrainNotesZh: usable ? "区域高差来自地形采样，近景需现场核对。" : "区域地形待确认。",
-    valleyDirectionZh: undefined,
-    ridgeDirectionZh: undefined,
+    valleyDirectionZh:
+      usable && region?.landscape
+        ? `5 公里最低点 · 真方位 ${region.landscape.valleyBearing}°`
+        : undefined,
+    ridgeDirectionZh:
+      usable && region?.landscape
+        ? `5 公里最高点 · 真方位 ${region.landscape.ridgeBearing}°`
+        : undefined,
   };
 }
 

@@ -5,7 +5,14 @@ import {
   type ProviderConfigRecord,
 } from "@photo-weather/db";
 import { proxyAmap } from "./amap-map-proxy.js";
-import { loadColumns, loadMountain, usePublicElevation } from "./mountain-profile.js";
+import {
+  loadColumns,
+  loadMountain,
+  loadValleyColumns,
+  usePublicElevation,
+} from "./mountain-profile.js";
+import { AstroServiceClient, resolveAstroServiceConfig } from "./astro-service-client.js";
+import { usableRegion } from "./terrain-region.js";
 import { z } from "zod";
 
 type Options = { env?: NodeJS.ProcessEnv; dbClient?: DatabaseClient };
@@ -71,8 +78,57 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
     const point = pointSchema.safeParse(request.body);
     reply.header("Cache-Control", "private, no-store");
     if (!point.success) return reply.code(400).send({ message: "坐标超出采样范围" });
-    if (!usePublicElevation(options.env ?? process.env))
-      return reply.code(503).send({ message: "地形服务未开启" });
+    const env = options.env ?? process.env;
+    const config = resolveAstroServiceConfig(env);
+    if ((config.terrainEnabled || config.enabled) && config.configuredUrl) {
+      const client = new AstroServiceClient({
+        baseUrl: config.resolvedUrl,
+        timeoutMs: config.timeoutMs,
+      });
+      const region = await client
+        .queryTerrainRegion({
+          latitudeWgs84: point.data.latitude,
+          longitudeWgs84: point.data.longitude,
+        })
+        .catch(() => null);
+      if (region?.landscape && usableRegion(region)) {
+        const {
+          grid,
+          profile,
+          bounds,
+          valley,
+          horizon,
+          valleyBearing,
+          ridgeBearing,
+          relief10km,
+          relief20km,
+          nearRelief,
+        } = region.landscape;
+        const columns =
+          env.NODE_ENV !== "test" && env.OPEN_METEO_ENABLED === "true"
+            ? await loadValleyColumns(valley).catch(() => [])
+            : [];
+        return {
+          grid,
+          profile,
+          bounds,
+          columns,
+          local: {
+            datasetVersion: region.datasetVersion,
+            elevationMeters: region.elevationMeters,
+            valleyBearing,
+            ridgeBearing,
+            relief10km,
+            relief20km,
+            nearRelief,
+            validRays: horizon.filter((v) => v !== null).length,
+            validSamples: region.validSampleCount,
+            valleyDistance: valley.distance,
+          },
+        };
+      }
+    }
+    if (!usePublicElevation(env)) return reply.code(503).send({ message: "地形服务未开启" });
     try {
       const terrain = await loadMountain(point.data);
       const columns = await loadColumns(point.data).catch(() => []);

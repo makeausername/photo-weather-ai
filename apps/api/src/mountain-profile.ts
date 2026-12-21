@@ -109,10 +109,14 @@ export function cloudColumn(
   return { ...empty, bottom, state: inside ? "open" : "missing" };
 }
 
-function cached<T>(ttl: number, load: (point: Point) => Promise<T>) {
+function cached<T, P extends Point = Point>(ttl: number, load: (point: P) => Promise<T>) {
   const entries = new Map<string, { until: number; promise: Promise<T> }>();
-  return (point: Point) => {
-    const key = point.latitude.toFixed(5) + "," + point.longitude.toFixed(5);
+  return (point: P) => {
+    const key =
+      point.latitude.toFixed(5) +
+      "," +
+      point.longitude.toFixed(5) +
+      ("z" in point ? "," + String(point.z) : "");
     const hit = entries.get(key);
     if (hit && hit.until > Date.now()) return hit.promise;
     const promise = load(point).catch((error: unknown) => {
@@ -142,6 +146,9 @@ export const loadMountain = cached(86400000, async (point) => {
 });
 export const loadColumns = cached(900000, async (point) => {
   const { valley } = await loadMountain(point);
+  return loadValleyColumns(valley);
+});
+export const loadValleyColumns = cached(900000, async (valley: Point & { z: number }) => {
   const variables = pressure.flatMap((p) => [
     "cloud_cover_" + p + "hPa",
     "geopotential_height_" + p + "hPa",

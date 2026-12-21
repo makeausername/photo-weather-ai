@@ -16,12 +16,31 @@ type Column = {
   top: number | null;
   state: "clear" | "cloud" | "open" | "missing";
 };
-type Terrain = { grid: number[]; profile: number[]; bounds: Relief["bounds"]; columns: Column[] };
+type Terrain = {
+  grid: number[] | null;
+  profile: number[] | null;
+  local?: {
+    datasetVersion: string;
+    elevationMeters: number;
+    valleyBearing: number;
+    ridgeBearing: number;
+    validRays: number;
+    validSamples: number;
+    relief10km: number | null;
+    relief20km: number | null;
+    nearRelief: number;
+    valleyDistance: number;
+  };
+  bounds: Relief["bounds"];
+  columns: Column[];
+};
 
 // Interpolate the elevation grid in WGS84. Keep the underlying labels and roads visible.
 function contours({ grid, bounds }: Terrain): Relief | undefined {
-  if (bounds[1] >= bounds[3] || grid.length !== 81) return;
-  const size = 640;
+  if (bounds[1] >= bounds[3] || !grid || ![81, 10201].includes(grid.length)) return;
+  const side = Math.sqrt(grid.length),
+    cells = side - 1,
+    size = side === 101 ? 600 : 640;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
@@ -45,25 +64,25 @@ function contours({ grid, bounds }: Terrain): Relief | undefined {
     offset: number,
     stride: number,
   ) => {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < cells; i++) {
       const a = input[start + Math.max(i - 1, 0) * step]!,
         b = input[start + i * step]!,
         c = input[start + (i + 1) * step]!,
-        d = input[start + Math.min(i + 2, 8) * step]!;
-      for (let k = 0; k < size / 8; k++) {
-        output[offset + ((i * size) / 8 + k) * stride] = interpolate(
+        d = input[start + Math.min(i + 2, cells) * step]!;
+      for (let k = 0; k < size / cells; k++) {
+        output[offset + ((i * size) / cells + k) * stride] = interpolate(
           a,
           b,
           c,
           d,
-          ((k + 0.5) * 8) / size,
+          ((k + 0.5) * cells) / size,
         );
       }
     }
   };
-  const lines = new Float32Array(9 * size),
+  const lines = new Float32Array(side * size),
     surface = new Float32Array(size * size);
-  for (let i = 0; i < 9; i++) expand(grid, i * 9, 1, lines, i * size, 1);
+  for (let i = 0; i < side; i++) expand(grid, i * side, 1, lines, i * size, 1);
   for (let i = 0; i < size; i++) expand(lines, i, size, surface, i, size);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -83,7 +102,11 @@ function contours({ grid, bounds }: Terrain): Relief | undefined {
       img.data[idx + 3] = 164 + line * 72;
     }
   ctx.putImageData(img, 0, 0);
-  return { url: canvas.toDataURL(), bounds };
+  return {
+    url: canvas.toDataURL(),
+    bounds,
+    source: side === 101 ? "等高距 100 m · GLO-30" : undefined,
+  };
 }
 
 export function useMountain(place: SelectedLocation | null, refresh: number) {
@@ -135,7 +158,8 @@ export function MountainPanel({
   const tz = result.calendarBasis.timezone;
   const row = rows[index];
   const profile = terrain?.profile;
-  const gridHeight = profile?.[12];
+  const local = terrain?.local;
+  const gridHeight = local?.elevationMeters ?? profile?.[Math.floor(profile.length / 2)];
   const forecastHeight = result.terrainSummary.elevationMeters;
   const mismatch =
     gridHeight != null && forecastHeight != null && Math.abs(gridHeight - forecastHeight) > 500;
@@ -167,7 +191,9 @@ export function MountainPanel({
       <div className="field-block">
         <div className="field-title">
           <h2>机位与谷地云层</h2>
-          <span>{row ? localTime(row.time, tz) : "无预报"} · 东西剖面</span>
+          <span>
+            {row ? localTime(row.time, tz) : "无预报"} · {local ? "谷地方向" : "东西剖面"}
+          </span>
         </div>
         <strong className="field-headline">
           {terrain === undefined
@@ -231,17 +257,17 @@ export function MountainPanel({
               <b style={{ top: y(point) + "%" }}>{metric(point, " m")}</b>
             </div>
             <div className="mountain-caption">
-              <span>西 5 km</span>
+              <span>{local ? ((local.valleyBearing + 180) % 360) + "°" : "西"} 5 km</span>
               <span>
                 云底 {metric(bottom, " m")} · 云顶 {metric(top, " m")}
               </span>
-              <span>东 5 km</span>
+              <span>{local ? local.valleyBearing + "°" : "东"} 5 km</span>
             </div>
           </>
         )}
         {gridHeight != null &&
           forecastHeight != null &&
-          Math.round(forecastHeight) !== gridHeight && (
+          Math.round(forecastHeight) !== Math.round(gridHeight) && (
             <p className="field-note">
               预报机位 {metric(forecastHeight, " m")} · 剖面中心栅格 {metric(gridHeight, " m")}
               {mismatch ? "，请核对机位坐标和海拔。" : ""}
@@ -254,14 +280,49 @@ export function MountainPanel({
             ["机位风速", metric(row?.windSpeedMs, " m/s", 1)],
           ]}
         />
+        {local && (
+          <>
+            <p className="field-note">
+              5 km 内最低点在 {local.valleyBearing}°，距机位 {metric(local.valleyDistance, " m")} ·
+              最高点在 {local.ridgeBearing}°
+            </p>
+            <Metrics
+              items={[
+                ["10 km 起伏", metric(local.relief10km, " m")],
+                ["20 km 起伏", metric(local.relief20km, " m")],
+                ["有效方位", local.validRays + "/360"],
+              ]}
+            />
+            {local.nearRelief >= 100 && (
+              <p className="field-note">
+                百米内高差约 {metric(local.nearRelief, " m")}，请核对定位和实际机位海拔。
+              </p>
+            )}
+          </>
+        )}
         <details>
           <summary>地形与云层估算依据</summary>
           <p>
-            Open-Meteo 高程网格间距约 1.25 km，等高距 100 m，东西向剖面取 25
-            点。优先采用预报机位海拔，缺测时使用中心栅格。谷地取剖面最低点，按等压面云量 ≥ 50%
-            寻找距地 3 km
+            {local ? (
+              <>
+                Copernicus GLO-30 约 30 m 地表模型。5 km 内有效采样 {local.validSamples}{" "}
+                点，按真北顺时针取最低点方向，向两侧各延伸 5 km。地图按约 100 m
+                网格绘制。远处起伏为径向抽样，地平线估算至 30 km，缺测方向不作判断。版本{" "}
+                {local.datasetVersion}。
+              </>
+            ) : (
+              "Open-Meteo 高程网格间距约 1.25 km，等高距 100 m，东西向剖面取 25 点。谷地取剖面最低点。"
+            )}
+            优先采用预报机位海拔，缺测时使用中心栅格。按等压面云量 ≥ 50% 寻找距地 3 km
             内的最低云层，用相邻层中点估算边界。横线只用于高度比较，无法判断实际覆盖范围或现场遮挡。
           </p>
+          {local && (
+            <p style={{ overflowWrap: "anywhere" }}>
+              produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and
+              Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
+              rights reserved.
+            </p>
+          )}
         </details>
       </div>
     </section>

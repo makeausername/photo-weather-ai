@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
+from .national_terrain import Landscape, landscape, region_cached
 
 
 class TerrainRegionRequest(BaseModel):
@@ -22,11 +23,14 @@ class TerrainRegionResponse(BaseModel):
     validSampleCount: int = 0
     datasetName: str | None = None
     datasetVersion: str | None = None
-    samplingVersion: str = "terrain-region-v2"
+    samplingVersion: str = "terrain-region-v3"
+    landscape: Landscape | None = None
 
 
 def query_region(service, request: TerrainRegionRequest) -> TerrainRegionResponse:
     with service.dataset.read_session():
+        if getattr(service, "national_tiles", None):
+            return region_cached(service, request, _query_region_locked)
         return _query_region_locked(service, request)
 
 
@@ -83,6 +87,9 @@ def _query_region_locked(service, request: TerrainRegionRequest) -> TerrainRegio
             float(region.min()) - 100 <= elevation <= float(region.max()) + 100
         ):
             return TerrainRegionResponse(reason="inconsistent_region_elevation", **basis)
+        if getattr(service, "national_tiles", None):
+            basis["landscape"] = landscape(dataset, lon, lat, elevation, geod, xs, ys,
+                                           distances, values, valid)
         return TerrainRegionResponse(available=True, elevationMeters=round(elevation, 1),
             minElevation1km=minima[0], minElevation3km=minima[1], minElevation5km=minima[2],
             maxElevation5km=round(float(region.max()), 1), avgElevation5km=round(float(region.mean()), 1), **basis)

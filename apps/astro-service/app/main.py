@@ -275,6 +275,9 @@ def terrain_dem_coverage(
     region: str | None = None,
     datasetKey: str = "copernicus-dem-glo-90",
 ) -> TerrainDemCoverageStatusResponse:
+    terrain = get_terrain_dem_service()
+    if terrain.national_tiles:
+        datasetKey = "copernicus-dem-glo-30"
     coordinates = parse_coordinate_query_values(coordinate or [])
     tile_ids: set[str] = set()
 
@@ -336,7 +339,8 @@ def terrain_dem_coverage(
         required_tile_ids=tile_ids,
         coordinates=coordinates,
         data_dir=TERRAIN_DEM_DATASET_PATH.parent.parent,
-        active_bounds=load_active_bounds(TERRAIN_DEM_METADATA_PATH),
+        active_bounds=load_active_bounds(terrain.dataset.metadata_path),
+        active_tiles=terrain.national_tiles,
         dataset_key=datasetKey,
     )
 

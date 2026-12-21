@@ -88,3 +88,4 @@ apps/web/.next-production-check/
 .codex-live-audit/
 .codex-verify-*.mts
 apps/web/.codex-verify-*.mts
+deploy/terrain-dem/national/

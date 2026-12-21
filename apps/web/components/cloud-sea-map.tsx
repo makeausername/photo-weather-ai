@@ -248,7 +248,11 @@ export function CloudSeaMap({
               ? "高德地图 · 地理底图"
               : "OpenStreetMap · 本地预览"}
         </span>
-        <span>{visible && relief ? "等高线插值 · Open-Meteo" : "底图不代表实时云海范围"}</span>
+        <span>
+          {visible && relief
+            ? relief.source ?? "等高线插值 · Open-Meteo"
+            : "底图不代表实时云海范围"}
+        </span>
       </div>
     </section>
   );

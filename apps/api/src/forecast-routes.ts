@@ -1193,7 +1193,7 @@ async function calculateForecastResult(
   // Resolve one point elevation before weather and astronomy are requested.
   // An offline DEM is usable only when it covers the entire analysis region.
   const localRegion =
-    astroServiceConfig.enabled &&
+    (astroServiceConfig.enabled || astroServiceConfig.terrainEnabled) &&
     astroServiceConfig.configuredUrl &&
     astroServiceClient.queryTerrainRegion
       ? await astroServiceClient
@@ -1225,7 +1225,10 @@ async function calculateForecastResult(
       ? {
           elevationMeters: region.elevationMeters!,
           elevationSource: localValid ? ("dem" as const) : ("open_meteo_elevation" as const),
-          elevationConfidence: localValid ? ("high" as const) : ("medium" as const),
+          elevationConfidence:
+            localValid && (region.landscape?.nearRelief ?? 0) < 100
+              ? ("high" as const)
+              : ("medium" as const),
           terrainProfile: undefined,
         }
       : await elevationService.getElevationForLocation(terrainInput);
@@ -1286,8 +1289,69 @@ async function calculateForecastResult(
     terrainAnalysis,
   });
 
+  const landscape = region?.landscape;
+  function applySkyline(
+    days: typeof calculationInput.astroSummaries,
+  ): TerrainAnalysisSummary | undefined {
+    if (
+      !landscape ||
+      !localValid ||
+      region?.elevationMeters == null ||
+      terrainProfile.elevationMeters == null ||
+      Math.abs(region.elevationMeters - terrainProfile.elevationMeters) > 5
+    )
+      return;
+    const directionSamples: TerrainHorizonDirectionSample[] = [];
+    for (const day of days) {
+      for (const phase of ["sunrise", "sunset"] as const) {
+        const azimuth = phase === "sunrise" ? day.sunriseAzimuth : day.sunsetAzimuth;
+        if (azimuth == null || !Number.isFinite(azimuth)) continue;
+        const angle = landscape.horizon[(Math.round(azimuth) + 360) % 360];
+        if (angle == null) continue;
+        const altitude = glowLowAngleTerrainTargetAltitude(phase);
+        const clearance = Math.round((altitude - angle) * 100) / 100;
+        directionSamples.push({
+          target: phase,
+          sourceDate: day.date,
+          sourcePhase: phase,
+          lightPathRole: phase === "sunrise" ? "sunrise_low_angle" : "sunset_low_angle",
+          azimuthDegrees: azimuth,
+          targetAltitudeDegrees: altitude,
+          horizonAltitudeDegrees: angle,
+          obstructionClearanceDegrees: clearance,
+          obstructionLevel: clearance < 0 ? "obstructed" : clearance < 3 ? "marginal" : "clear",
+          observerElevationMeters: region.elevationMeters,
+          dataSource: "dem_raster",
+          confidence: "medium",
+          sampleCount: landscape.raySamples,
+          validSampleCount: landscape.raySamples,
+          maxSampleDistanceMeters: 30000,
+          datasetName: region.datasetName,
+          datasetVersion: region.datasetVersion,
+        });
+      }
+    }
+    return {
+      ...terrainAnalysis,
+      horizonProfile: {
+        skylineDegrees: landscape.horizon,
+        directionSamples,
+        blockedDirectionsZh: [],
+        obstructionNoteZh: "按真北方位估算 30 公里内的地平线，缺测方向和近处树木、建筑需现场确认。",
+      },
+    };
+  }
   if (!shouldUseAstroService) {
-    return calculateForecast(calculationInput);
+    const enriched = applySkyline(calculationInput.astroSummaries);
+    return calculateForecast(
+      enriched
+        ? {
+            ...calculationInput,
+            terrainAnalysis: enriched,
+            terrainSummary: flattenTerrainAnalysis(enriched),
+          }
+        : calculationInput,
+    );
   }
 
   const serviceResponse = await astroServiceClient.calculate({
@@ -1302,13 +1366,15 @@ async function calculateForecastResult(
     serviceResponse,
     calculationInput.calendarBasis.calendarDays,
   );
-  const enrichedTerrainAnalysis = await enrichTerrainAnalysisWithTerrainDem({
-    query,
-    terrainAnalysis,
-    astroServiceData,
-    astroServiceClient,
-    logger,
-  });
+  const enrichedTerrainAnalysis =
+    applySkyline(astroServiceData.astroSummaries) ??
+    (await enrichTerrainAnalysisWithTerrainDem({
+      query,
+      terrainAnalysis,
+      astroServiceData,
+      astroServiceClient,
+      logger,
+    }));
 
   return calculateForecast({
     ...calculationInput,

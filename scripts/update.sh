@@ -36,7 +36,7 @@ docker_cmd() {
 
 compose() {
   local profiles=()
-  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then profiles=(--profile astro); fi
+  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" || "${ENABLE_TERRAIN_DEM:-false}" == "true" ]]; then profiles=(--profile astro); fi
   docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
@@ -99,7 +99,7 @@ compose_service_exists() {
 build_production_images() {
   local service
   local services=(api web)
-  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then services=(astro-service "${services[@]}"); fi
+  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" || "${ENABLE_TERRAIN_DEM:-false}" == "true" ]]; then services=(astro-service "${services[@]}"); fi
   for service in "${services[@]}"; do
     if compose_service_exists "${service}"; then
       echo "Building ${service}..."
@@ -308,9 +308,9 @@ build_production_images
 
 echo "Starting database dependencies..."
 compose up -d postgres redis
-if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then
+if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" || "${ENABLE_TERRAIN_DEM:-false}" == "true" ]]; then
   compose up -d astro-service
-  bash "${SCRIPT_DIR}/download-ephemeris.sh"
+  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then bash "${SCRIPT_DIR}/download-ephemeris.sh"; fi
 fi
 preflight_database_connection
 # Snapshot before applying migrations; a failed migration never switches application containers.

@@ -243,11 +243,13 @@ def coverage_for_coordinate(
     data_dir: Path = DEFAULT_DATA_DIR,
     active_bounds: TerrainDemBounds | None = None,
     dataset_key: str | None = None,
+    active_tiles: frozenset[str] | None = None,
 ) -> TerrainDemTileCoverageDiagnostics:
     try:
         tile_id = resolve_copernicus_dem_tile_id(latitude, longitude, dataset_key=dataset_key)
         tile = build_tile_record(tile_id, data_dir=data_dir, dataset_key=dataset_key)
-        covered = coordinate_within_active_bounds(latitude, longitude, active_bounds)
+        covered = (tile_id in active_tiles if active_tiles is not None
+                   else coordinate_within_active_bounds(latitude, longitude, active_bounds))
         effective_status = "available" if covered else tile.status
         return TerrainDemTileCoverageDiagnostics(
             requiredTileId=tile_id,
@@ -288,12 +290,14 @@ def build_coverage_status(
     data_dir: Path = DEFAULT_DATA_DIR,
     active_bounds: TerrainDemBounds | None = None,
     dataset_key: str | None = None,
+    active_tiles: frozenset[str] | None = None,
 ) -> TerrainDemCoverageStatusResponse:
     dataset = dataset_profile(dataset_key)
     tile_ids = sort_tile_ids(set(required_tile_ids))
     tiles = [build_tile_record(tile_id, data_dir=data_dir, dataset_key=dataset.key) for tile_id in tile_ids]
     coordinate_statuses = [
-        coordinate_coverage(latitude, longitude, data_dir=data_dir, active_bounds=active_bounds, dataset_key=dataset.key)
+        coordinate_coverage(latitude, longitude, data_dir=data_dir, active_bounds=active_bounds,
+                            dataset_key=dataset.key, active_tiles=active_tiles)
         for latitude, longitude in coordinates
     ]
     active_covered_tile_ids = {
@@ -301,6 +305,8 @@ def build_coverage_status(
         for item in coordinate_statuses
         if item.requiredTileId is not None and item.coveredByActiveDataset
     }
+    if active_tiles is not None:
+        active_covered_tile_ids.update(active_tiles.intersection(tile_ids))
     existing_tile_ids = [tile.tileId for tile in tiles if tile.status == "available"]
     raw_missing_tile_ids = [tile.tileId for tile in tiles if tile.status != "available"]
     missing_tile_ids = [
@@ -320,7 +326,7 @@ def build_coverage_status(
         datasetVersion=dataset.dataset_version,
         datasetYear=dataset.dataset_year,
         activeDatasetBounds=active_bounds,
-        activeDatasetTileCount=active_dataset_tile_count(active_bounds, dataset_key=dataset.key),
+        activeDatasetTileCount=len(active_tiles) if active_tiles is not None else active_dataset_tile_count(active_bounds, dataset_key=dataset.key),
         requiredTileIds=tile_ids,
         existingTileIds=existing_tile_ids,
         missingTileIds=missing_tile_ids,
@@ -345,6 +351,7 @@ def coordinate_coverage(
     data_dir: Path,
     active_bounds: TerrainDemBounds | None,
     dataset_key: str,
+    active_tiles: frozenset[str] | None = None,
 ) -> TerrainDemCoordinateCoverage:
     coverage = coverage_for_coordinate(
         latitude,
@@ -352,6 +359,7 @@ def coordinate_coverage(
         data_dir=data_dir,
         active_bounds=active_bounds,
         dataset_key=dataset_key,
+        active_tiles=active_tiles,
     )
     return TerrainDemCoordinateCoverage(
         latitudeWgs84=latitude,

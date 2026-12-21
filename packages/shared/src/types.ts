@@ -799,6 +799,8 @@ export type TerrainProfileSummary = SpotTerrainProfile & {
 };
 
 export type HorizonProfileSummary = {
+  /** True north clockwise, one degree per bin. A gap has no visibility evidence. */
+  readonly skylineDegrees?: readonly (number | null)[];
   readonly sunriseHorizonAngle?: number;
   readonly sunsetHorizonAngle?: number;
   readonly milkyWayHorizonAngle?: number;

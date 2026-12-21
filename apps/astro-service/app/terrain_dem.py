@@ -33,6 +33,7 @@ from .models import (
     TerrainDemResolution,
 )
 from .terrain_dem_coverage import coverage_for_coordinate, load_active_bounds
+from .national_terrain import national_files, read_inventory, new_cache
 
 
 SAMPLING_CONFIG_VERSION = "terrain-dem-profile-v2"
@@ -236,7 +237,10 @@ class TerrainDemDataset:
 
 class TerrainDemService:
     def __init__(self, dataset_path: Path, metadata_path: Path) -> None:
-        self.dataset = TerrainDemDataset(dataset_path, metadata_path)
+        files = national_files(dataset_path.parent.parent)
+        self.national_tiles = read_inventory(files[0]) if files else None
+        self.region_cache = new_cache()
+        self.dataset = TerrainDemDataset(*files) if files else TerrainDemDataset(dataset_path, metadata_path)
         self._geod = Geod(ellps="WGS84") if Geod is not None else None
         self._data_dir = dataset_path.parent.parent
 
@@ -255,6 +259,8 @@ class TerrainDemService:
             longitude,
             data_dir=self._data_dir,
             active_bounds=load_active_bounds(self.dataset.metadata_path),
+            active_tiles=self.national_tiles,
+            dataset_key="copernicus-dem-glo-30" if self.national_tiles else None,
         )
         if coverage.coveredByActiveDataset:
             metadata = self.dataset.metadata_response()
@@ -378,7 +384,7 @@ class TerrainDemService:
                 query_elapsed_ms=elapsed_ms(started_at),
                 sample_count=sample_count,
             )
-        if valid_count < minimum_valid_samples(sample_count):
+        if valid_count < minimum_valid_samples(sample_count) or (self.national_tiles and valid_count < sample_count):
             return unavailable_response(
                 "insufficient_directional_sample",
                 metadata=metadata,

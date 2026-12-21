@@ -34,7 +34,7 @@ docker_cmd() {
 
 compose() {
   local profiles=()
-  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then profiles=(--profile astro); fi
+  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" || "${ENABLE_TERRAIN_DEM:-false}" == "true" ]]; then profiles=(--profile astro); fi
   docker_cmd compose "${profiles[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "${SITE_COMPOSE[@]}" "$@"
 }
 
@@ -106,7 +106,7 @@ compose_service_exists() {
 build_production_images() {
   local service
   local services=(api web)
-  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then services=(astro-service "${services[@]}"); fi
+  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" || "${ENABLE_TERRAIN_DEM:-false}" == "true" ]]; then services=(astro-service "${services[@]}"); fi
   for service in "${services[@]}"; do
     if compose_service_exists "${service}"; then
       run_logged "构建 ${service} 镜像" compose build "${service}"
@@ -264,9 +264,9 @@ build_production_images
 
 run_logged "启动数据库和 Redis" compose up -d postgres redis
 
-if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then
+if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" || "${ENABLE_TERRAIN_DEM:-false}" == "true" ]]; then
   compose up -d astro-service
-  ensure_ephemeris_available
+  if [[ "${ENABLE_ASTRO_SERVICE:-false}" == "true" ]]; then ensure_ephemeris_available; fi
 fi
 
 preflight_database_connection

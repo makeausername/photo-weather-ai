@@ -527,7 +527,7 @@ function calculateGlowComponents(
   const precipitationPassScore = 100 - precipitationDisruptionRisk;
   const visibilityColorQualityScore = scoreVisibilityColorQuality(window);
   const aerosolScore = scoreAerosolAtmosphere(window);
-  const terrain = scoreTerrainObstruction(input, phase);
+  const terrain = scoreTerrainObstruction(input, phase, candidate.date);
   const cloudSuppressionRisk = scoreCloudSuppressionRisk(window, {
     colorCarrierScore,
     visibilityColorQualityScore,
@@ -771,7 +771,7 @@ function calculateGlowModelMetricResults(
     const precipitationDisruptionRisk = calculatePrecipitationDisruptionRisk(group.rows);
     const visibilityColorQualityScore = scoreVisibilityColorQuality(group.rows);
     const aerosolScore = scoreAerosolAtmosphere(group.rows);
-    const terrainScore = scoreTerrainObstruction(input, candidate.phase);
+    const terrainScore = scoreTerrainObstruction(input, candidate.phase, candidate.date);
     const windHumidityScore = scoreWindHumidity(group.rows);
     const cloudSuppressionRisk = scoreCloudSuppressionRisk(group.rows, {
       colorCarrierScore,
@@ -1534,12 +1534,17 @@ function calculatePostRainOpeningChance(
   return "low";
 }
 
-function scoreTerrainObstruction(input: ForecastCalculationInput, phase: GlowPhase): number {
+function scoreTerrainObstruction(
+  input: ForecastCalculationInput,
+  phase: GlowPhase,
+  date?: string,
+): number {
   const explicitHorizonAngle = explicitHorizonAngleForPhase(input, phase);
-  const horizonAngle = horizonAngleForPhase(input, phase);
-  const directionSample = directionalTerrainSampleForPhase(input, phase);
-  const hasDeterministicLightPath = hasDeterministicGlowLightPathData(input, phase);
-  const directionPenalty = hasDeterministicLightPath && hasBlockedDirection(input, phase) ? 24 : 0;
+  const horizonAngle = horizonAngleForPhase(input, phase, date);
+  const directionSample = directionalTerrainSampleForPhase(input, phase, date);
+  const hasDeterministicLightPath = hasDeterministicGlowLightPathData(input, phase, date);
+  const directionPenalty =
+    hasDeterministicLightPath && hasBlockedDirection(input, phase, date) ? 24 : 0;
   const terrainConfidencePenalty =
     input.terrainAnalysis.terrainProfile.elevationConfidence === "low" ? 4 : 0;
   const viewingDirection = input.terrainAnalysis.terrainProfile.viewingDirection;
@@ -2342,8 +2347,8 @@ function buildTerrainObstructionAssessment(
   astro: AstroSummary,
   phase: GlowPhase,
 ): GlowTerrainObstructionAssessment {
-  const directionSample = directionalTerrainSampleForPhase(input, phase);
-  const horizonAngle = horizonAngleForPhase(input, phase);
+  const directionSample = directionalTerrainSampleForPhase(input, phase, astro.date);
+  const horizonAngle = horizonAngleForPhase(input, phase, astro.date);
   const solarAzimuthDegrees =
     directionSample?.azimuthDegrees ??
     (phase === "sunrise" ? astro.sunriseAzimuth ?? null : astro.sunsetAzimuth ?? null);
@@ -2373,7 +2378,7 @@ function buildTerrainObstructionAssessment(
         : directionSample?.obstructionLevel === "clear"
           ? "clear"
           : null;
-  const blocked = hasBlockedDirection(input, phase);
+  const blocked = hasBlockedDirection(input, phase, astro.date);
   const obstructionStatus = !dataAvailable
     ? "unavailable"
     : sampleStatus ??
@@ -3041,12 +3046,13 @@ function candidateWeatherOrAll(
 function horizonAngleForPhase(
   input: ForecastCalculationInput,
   phase: GlowPhase,
+  date?: string,
 ): number | undefined {
   const explicitHorizonAngle = explicitHorizonAngleForPhase(input, phase);
   if (explicitHorizonAngle !== undefined) {
     return explicitHorizonAngle;
   }
-  const directionSample = directionalTerrainSampleForPhase(input, phase);
+  const directionSample = directionalTerrainSampleForPhase(input, phase, date);
   return typeof directionSample?.horizonAltitudeDegrees === "number" &&
     Number.isFinite(directionSample.horizonAltitudeDegrees)
     ? directionSample.horizonAltitudeDegrees
@@ -3062,8 +3068,12 @@ function explicitHorizonAngleForPhase(
     : input.terrainAnalysis.horizonProfile.sunsetHorizonAngle;
 }
 
-function hasBlockedDirection(input: ForecastCalculationInput, phase: GlowPhase): boolean {
-  const directionSample = directionalTerrainSampleForPhase(input, phase);
+function hasBlockedDirection(
+  input: ForecastCalculationInput,
+  phase: GlowPhase,
+  date?: string,
+): boolean {
+  const directionSample = directionalTerrainSampleForPhase(input, phase, date);
   if (directionSample?.obstructionLevel === "obstructed") {
     return true;
   }
@@ -3087,12 +3097,16 @@ function hasBlockedDirection(input: ForecastCalculationInput, phase: GlowPhase):
 function directionalTerrainSampleForPhase(
   input: ForecastCalculationInput,
   phase: GlowPhase,
+  date?: string,
 ): TerrainHorizonDirectionSample | undefined {
   const role = phase === "sunrise" ? "sunrise_low_angle" : "sunset_low_angle";
   return [...(input.terrainAnalysis.horizonProfile.directionSamples ?? [])]
     .filter(
       (sample) =>
         sample.target === phase &&
+        (!input.terrainAnalysis.horizonProfile.skylineDegrees ||
+          !date ||
+          sample.sourceDate === date) &&
         (sample.lightPathRole === undefined || sample.lightPathRole === role) &&
         sample.dataSource === "dem_raster" &&
         sample.unavailableReason === undefined &&
@@ -3156,8 +3170,9 @@ function hasDirectionalTerrainProfile(input: ForecastCalculationInput): boolean 
 function hasDeterministicGlowLightPathData(
   input: ForecastCalculationInput,
   phase: GlowPhase,
+  date?: string,
 ): boolean {
-  const horizonAngle = horizonAngleForPhase(input, phase);
+  const horizonAngle = horizonAngleForPhase(input, phase, date);
   const hasTerrainDirection =
     hasDirectionalTerrainProfile(input) &&
     typeof horizonAngle === "number" &&

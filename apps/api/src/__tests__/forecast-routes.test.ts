@@ -1,4 +1,4 @@
-import { MockTerrainProvider } from "@photo-weather/terrain";
+import { MockTerrainProvider, resolveMilkyWayTerrainHorizonAssessment } from "@photo-weather/terrain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type {
@@ -2069,6 +2069,53 @@ describe("forecast query validation route", () => {
       labelZh: "推荐银河窗口",
       directionZh: "东南方",
     });
+  });
+
+  it("uses a local skyline without enabling the ephemeris and keeps missing directions unknown", async () => {
+    const horizon: (number | null)[] = Array(360).fill(20);
+    horizon[0] = null;
+    const calculate = vi.fn(async (input: AstroServiceCalculateInput) => buildAstroServiceResponse(input));
+    const region = {
+      available: true, elevationMeters: 1850, minElevation1km: 1300, minElevation3km: 900,
+      minElevation5km: 600, maxElevation5km: 1900, avgElevation5km: 1450,
+      sampleCount: 1200, validSampleCount: 1200, datasetVersion: "national",
+      landscape: {
+        grid: Array(10201).fill(1850), profile: Array(401).fill(1850),
+        bounds: [30, 118, 31, 119] as [number,number,number,number],
+        valley: { latitude:30.1, longitude:118.16, z:600, distance:3300 },
+        valleyBearing:180, ridgeBearing:296, nearRelief:150, relief10km:1500,
+        relief20km:null, horizon, raySamples:377,
+      },
+    };
+    app = buildApiServer({
+      authConfig: forecastTestAuthConfig,
+      astroServiceClient: {calculate, queryTerrainRegion:async () => region},
+      env: {...process.env,ENABLE_ASTRO_SERVICE:"false",ENABLE_TERRAIN_DEM:"true",ASTRO_SERVICE_URL:"http://terrain:4100"},
+      logger:false,
+    });
+    const response = await app.inject({method:"POST",url:"/forecast/calculate",payload:{...validPayload,target:"general"}});
+    expect(response.statusCode).toBe(200);
+    expect(calculate).not.toHaveBeenCalled();
+    const {terrainAnalysis} = response.json<ForecastCalculationResult>();
+    expect(terrainAnalysis.terrainProfile).toMatchObject({elevationMeters:1850,elevationConfidence:"medium"});
+    expect(terrainAnalysis.horizonProfile.directionSamples).toEqual(expect.arrayContaining([
+      expect.objectContaining({target:"sunrise",obstructionLevel:"obstructed",datasetVersion:"national"}),
+      expect.objectContaining({target:"sunset",obstructionLevel:"obstructed"}),
+    ]));
+    const assess = (azimuth:number) => resolveMilkyWayTerrainHorizonAssessment({
+      terrainAnalysis,window:{galacticCenterAzimuth:azimuth,galacticCenterAltitude:12},
+    });
+    expect(assess(15).obstructionLevel).toBe("obstructed");
+    expect(assess(359.9).obstructionLevel).toBe("unknown");
+    vi.stubGlobal("fetch",vi.fn(async () => Response.json(region)));
+    try {
+      const map = await app.inject({method:"POST",url:"/maps/profile",payload:{latitude:30.13,longitude:118.16}});
+      expect(map.statusCode).toBe(200);
+      expect(map.json().local).toMatchObject({elevationMeters:1850,validRays:359,valleyBearing:180,validSamples:1200});
+      expect(map.json().profile).toHaveLength(401);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("populates real regional terrain for cloud-sea forecasts and synchronizes its summary", async () => {

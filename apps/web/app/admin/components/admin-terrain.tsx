@@ -14,29 +14,34 @@ import { useAdminHref, useAdminPreview } from "./admin-data-context";
 import { shanghai } from "./admin-operations";
 
 const meters = (n?: number | null) => (n == null ? "待确认" : n.toLocaleString("zh-CN") + " m");
-function ElevationPlot({ points }: { points: number[] }) {
+function ElevationPlot({ points, bearing }: { points: number[]; bearing?: number }) {
+  const mid = points[Math.floor(points.length / 2)];
+  const title = bearing == null ? "东西向地形剖面" : "谷地方向剖面";
   const low = Math.min(...points),
     high = Math.max(...points);
   const line = points
     .map(
       (h, i) =>
-        (i ? "L" : "M") + i * 25 + " " + (130 - (120 * (h - low)) / Math.max(1, high - low)),
+        (i ? "L" : "M") +
+        (i * 600) / (points.length - 1) +
+        " " +
+        (130 - (120 * (h - low)) / Math.max(1, high - low)),
     )
     .join(" ");
   return (
     <section className="ops-card ops-profile">
       <div className="ops-title">
-        <h2>东西向地形剖面</h2>
-        <span>25 个采样点</span>
+        <h2>{title}</h2>
+        <span>{points.length} 个采样点</span>
       </div>
       <p className="ops-meta">
-        最低 {meters(low)} · 最高 {meters(high)} · 中心 {meters(points[12])}
+        最低 {meters(low)} · 最高 {meters(high)} · 中心 {meters(mid)}
       </p>
       <svg
         viewBox="0 0 600 150"
         preserveAspectRatio="none"
         role="img"
-        aria-label={"东西向剖面，机位海拔 " + meters(points[12])}
+        aria-label={title + "，机位海拔 " + meters(mid)}
       >
         <path d={line + "V150H0Z"} fill="currentColor" opacity=".14" />
         <path
@@ -49,9 +54,9 @@ function ElevationPlot({ points }: { points: number[] }) {
         <path d="M300 0v150" stroke="currentColor" strokeDasharray="5 5" />
       </svg>
       <div className="ops-title">
-        <span>西 5 km</span>
+        <span>{bearing != null ? ((bearing + 180) % 360) + "°" : "西"} 5 km</span>
         <b>机位</b>
-        <span>东 5 km</span>
+        <span>{bearing != null ? bearing + "°" : "东"} 5 km</span>
       </div>
     </section>
   );
@@ -80,13 +85,20 @@ function Inspection({ place }: { place: SelectedLocation }) {
       });
     return () => controller.abort();
   }, [place]);
-  const point = terrain?.grid[40],
+  const point = terrain?.local?.elevationMeters ?? terrain?.grid?.[40],
     summary = forecast?.terrainSummary,
     astro = forecast?.astroSummaries[0]?.elevationMeters;
   const heights = [point, summary?.elevationMeters, astro];
   const valid = heights.filter((h): h is number => h != null);
   const weather = forecast?.professionalHourlyData?.[0];
-  const sample = terrain?.grid;
+  const grid = terrain?.grid;
+  const sample =
+    grid?.length === 10201
+      ? Array.from(
+          { length: 81 },
+          (_, i) => grid[Math.round(Math.floor(i / 9) * 12.5) * 101 + Math.round((i % 9) * 12.5)]!,
+        )
+      : grid;
   const incomplete = terrain === null || forecast === null;
   const verdict =
     terrain === undefined || forecast === undefined
@@ -112,7 +124,7 @@ function Inspection({ place }: { place: SelectedLocation }) {
             </div>
           </div>
           {layer === "采样" && !sample && (
-            <div className="ops-cross">{terrain === null ? "网格暂缺" : "正在采样…"}</div>
+            <div className="ops-cross">{terrain !== undefined ? "网格暂缺" : "正在采样…"}</div>
           )}
           {layer === "采样" && sample && (
             <div className="ops-grid">
@@ -155,7 +167,9 @@ function Inspection({ place }: { place: SelectedLocation }) {
               {layer === "风况"
                 ? "机位单点预报 · " + (weather ? shanghai(Date.parse(weather.time)) : "暂无时次")
                 : layer === "采样"
-                  ? "格点海拔（米） · 间隔 1.25 km"
+                  ? terrain?.local
+                    ? "显示抽样 · 间隔约 1.25 km"
+                    : "格点海拔（米） · 间隔 1.25 km"
                   : "北向上 · 10 km × 10 km 插值图"}
             </span>
           </div>
@@ -166,7 +180,14 @@ function Inspection({ place }: { place: SelectedLocation }) {
             ["地形中心", meters(point)],
             ["预报采用", meters(summary?.elevationMeters)],
             ["天文采用", meters(astro)],
-            ["网格样本", sample ? sample.length + " 个" : "—"],
+            ["网格样本", grid ? grid.length + " 个" : "—"],
+            ...(terrain?.local
+              ? [
+                  ["5 km 有效点", String(terrain.local.validSamples)],
+                  ["有效方位", terrain.local.validRays + "/360"],
+                  ["百米高差", meters(terrain.local.nearRelief)],
+                ]
+              : []),
             [
               "有效云层时次",
               terrain?.columns.length
@@ -182,7 +203,9 @@ function Inspection({ place }: { place: SelectedLocation }) {
             </div>
           ))}
           <p className="ops-meta">
-            {terrain && "网格来源为 Open-Meteo / Copernicus GLO-90。"}
+            {terrain?.local
+              ? "本地 GLO-30 · " + terrain.local.datasetVersion + "。"
+              : terrain && "网格来源为 Open-Meteo / Copernicus GLO-90。"}
             {summary &&
               "预报海拔来源为 " +
                 (summary.regionalEvidence?.datasetName || summary.dataSourceLabelZh) +
@@ -202,7 +225,9 @@ function Inspection({ place }: { place: SelectedLocation }) {
             </p>
           )}
         </section>
-        {terrain && <ElevationPlot points={terrain.profile} />}
+        {terrain?.profile && (
+          <ElevationPlot points={terrain.profile} bearing={terrain.local?.valleyBearing} />
+        )}
       </div>
     </>
   );

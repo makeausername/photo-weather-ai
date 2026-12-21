@@ -22,3 +22,6 @@ deploy/generated
 apps/astro-service/.venv
 apps/astro-service/.pytest_cache
 apps/astro-service/data/*.bsp
+deploy/terrain-dem
+deploy/light-pollution
+deploy/sky-brightness

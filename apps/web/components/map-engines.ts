@@ -5,7 +5,7 @@ import { groupNearbyPins, locationFromMap, mapPoint } from "./map-locations";
 import { locationKey } from "./free-weather-data";
 
 import { wgs84ToGcj02 } from "@photo-weather/geo";
-export type Relief = { url: string; bounds: [number, number, number, number] };
+export type Relief = { source?: string; url: string; bounds: [number, number, number, number] };
 export type MapLabels = { scores?: ReadonlyMap<string, number>; relief?: Relief };
 export type MapEngine = {
   decorate(labels: MapLabels): void;
