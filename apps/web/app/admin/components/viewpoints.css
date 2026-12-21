@@ -173,7 +173,27 @@
     grid-row: 1;
   }
 }
+.vp-admin .vp-compare {
+  padding: 10px 12px;
+  color: #15594b;
+  border-inline-start: 3px solid #236456;
+  background: #f1f7f4;
+  font-variant-numeric: tabular-nums;
+}
+.vp-admin .vp-note[tabindex] {
+  scroll-margin-block: 90px 120px;
+}
 @media (max-width: 650px) {
+  .vp-admin .vp-actions button {
+    min-height: 44px;
+  }
+  .vp-admin fieldset :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .vp-admin .vp-actions {
+    gap: 8px;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
   .vp-admin .vp-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 8px;
@@ -183,6 +203,20 @@
   }
   .vp-admin .vp-pair {
     gap: 8px;
+  }
+}
+@media (max-width: 370px) {
+  .vp-admin .vp-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vp-admin .vp-actions .vp-primary {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .vp-admin .vp-actions button:only-child,
+  .vp-admin .vp-note .vp-actions button {
+    grid-column: 1/-1;
   }
 }
 @media (max-width: 415px) {

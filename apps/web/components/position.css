@@ -55,6 +55,14 @@
   color: #456357;
   justify-content: space-between;
 }
+.photo-app button.pw-scope {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #e2ede5;
+  color: #235544;
+  font-size: 14px;
+}
 .photo-app .pw-scope select {
   max-width: 58vw;
 }

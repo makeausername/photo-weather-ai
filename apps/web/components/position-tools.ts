@@ -71,6 +71,16 @@ export type TerrainEvidence = {
 export const scenes = viewpointScenes;
 export type PhotoScene = keyof typeof scenes;
 export function inferScene(name: string): PhotoScene {
+  // Specific subjects take precedence over isolated characters such as 崖 or 山.
+  if (/洪崖洞|城市夜景|夜景观景|夜景机位|灯光秀|霓虹|陆家嘴|维多利亚港/.test(name)) return "night";
+  if (/梯田/.test(name)) return "terrace";
+  if (
+    /雪山|冰川|冰峰|雪峰|珠穆朗玛|珠峰|日照金山|贡嘎|梅里十三峰/.test(name) &&
+    !/天池|冰川湖|雪山湖/.test(name)
+  )
+    return "snow";
+  if (/古建筑|古城墙|古寺|古塔|古镇|古城|故宫|天坛|祈年殿|长城|万春亭|寺庙|古村落/.test(name))
+    return "heritage";
   if (
     /海岸|海角|海滨|海边|沙滩|海滩|海湾|渔港|海岛|灯塔|椰梦长廊|日光岩|岬角|海堤|滩涂|岛$|沙咀/.test(
       name,
@@ -86,7 +96,7 @@ export function inferScene(name: string): PhotoScene {
     )
   )
     return "city";
-  if (/峡谷|山谷|草原|草甸|峡|盆地|牧场|梯田|河谷|沙漠/.test(name)) return "valley";
+  if (/峡|盆地|牧场|沙漠/.test(name)) return "valley";
   if (/山|峰|岭|垭口|金顶|光明顶|云海|山脊|崖|日观|顶$|高地/.test(name)) return "mountain";
   return "general";
 }
@@ -98,7 +108,13 @@ export function terrainScene(point: SelectedLocation, data?: TerrainEvidence | n
   const base = sceneOf(point);
   if (!data || point.sceneLocked || point.dataStatus === "verified") return base;
   const span = data.high - data.low;
-  if (/大桥|高架桥|栈桥/.test(point.name) && span >= 450 && data.nearRelief >= 20) return "valley";
+  if (
+    (base === "city" || base === "general") &&
+    /大桥|高架桥|栈桥/.test(point.name) &&
+    span >= 450 &&
+    data.nearRelief >= 20
+  )
+    return "valley";
   if (base !== "general" || span < 400) return base;
   const fraction = (data.elevation - data.low) / span;
   if (fraction >= 0.77 && data.nearRelief >= 24) return "mountain";
@@ -122,6 +138,12 @@ export function terrainAdvice(
         ? "附近地形平坦，落点可能在水面，请核对岸边拍摄位置。"
         : "请核对水岸和拍摄方向，留意水位变化。",
     );
+  if (scene === "night") warnings.push("核对楼层、亮灯时间和江面倒影方向，地形不含近处建筑遮挡。");
+  if (scene === "heritage")
+    warnings.push("核对建筑朝向、院墙遮挡及开放时间，地形无法区分屋顶与平台。");
+  if (scene === "terrace")
+    warnings.push("核对田埂高差、灌水季节和反光方向，注意选择实际观景平台。");
+  if (scene === "snow") warnings.push("区分拍摄点和远处雪峰，核对雪线、峰顶云层及日照方向。");
   if (scene === "city") warnings.push("地形采样无法确认拍摄楼层、楼顶高度及近处建筑遮挡。");
   if (scene === "valley" && high - low >= 250)
     warnings.push("周边落差较大，山体可能推迟见光或提前遮住夕阳。");

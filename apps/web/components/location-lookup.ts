@@ -64,7 +64,8 @@ export function browserPlaces(data: ResponseData): PlaceSearchResult[] {
 }
 const unrelated =
   /酒店|山庄|客栈|宾馆|旅[馆店社]|农庄|民宿|旅拍|饭[店馆庄]|餐[厅馆饮]|食府|烧烤|小吃|酒坊|超市|商[店场行]|特产|商贸|购物|旅行社|国旅|公司|拓展训练|房产|我房网|专卖|零售|矿泉水|饮品|药房|分店|门店|专营|餐吧|店$|酒业|公交站/;
-const entrance = /票务|停车|入口|山门|游客中心|售票|服务区|客运站|[东南西北]门$|索道站/;
+const entrance =
+  /出口|车站|公交|票务|停车|入口|山门|游客中心|售票|服务区|客运站|[东南西北]门$|索道站/;
 export function commercial(p: { name: string; address?: string | null }) {
   return (
     unrelated.test(p.name) ||
@@ -91,6 +92,7 @@ export function ranking(
   if (/书画院|聚景楼|望景楼|度假村|售楼|停车区/.test(p.name) && !exact) score -= 40;
   if (commercial(p) && !unrelated.test(k)) score -= unrelated.test(p.name) ? 145 : 100;
   if (entrance.test(p.name) && !entrance.test(k)) score -= 72;
+  if (/(?:路|街道|大道)$/.test(n) && !exact && !/[路街道]$/.test(k)) score -= 36;
   if (p.locationType === "area") score -= 18;
   return score;
 }
@@ -102,7 +104,8 @@ export function groupPlaces(
 ) {
   const rank = (p: PlaceSearchResult) => {
     const d = anchor ? distanceMeters(anchor, p) : Infinity;
-    return ranking(keyword, p) + (d < 1500 ? 65 : d < 15000 ? 38 : 0);
+    const proximity = d < 1500 ? 65 : d < 15000 ? 38 : d < 30000 ? 20 : d > 80000 ? -65 : -25;
+    return ranking(keyword, p) + (anchor ? proximity : 0);
   };
   const groups: { primary: PlaceSearchResult; others: PlaceSearchResult[]; spread: boolean }[] = [];
   for (const p of [...results].sort((a, b) => rank(b) - rank(a))) {

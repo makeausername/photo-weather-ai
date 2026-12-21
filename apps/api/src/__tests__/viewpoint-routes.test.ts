@@ -69,6 +69,25 @@ describe("viewpoint review", () => {
     }
     expect((await app.inject(read)).json()).toEqual({ verified: [], hidden: [] });
   });
+  it("blocks publishing a contradictory region but permits private draft and correction", async () => {
+    const { write } = await setup();
+    const henan = {
+      ...point,
+      name: "老君山金顶",
+      scene: "mountain",
+      latitude: 33.72084,
+      longitude: 111.64365,
+      province: "海南",
+    };
+    expect((await write(0, "draft", { point: henan })).statusCode).toBe(200);
+    const blocked = await write(1, "verified", { point: henan });
+    expect(blocked.statusCode).toBe(400);
+    expect(blocked.json().message).toContain("河南");
+    expect((await app.inject(read)).json().verified).toEqual([]);
+    expect((await write(1, "verified", { point: { ...henan, province: "河南" } })).statusCode).toBe(
+      200,
+    );
+  });
   it("persists overrides with revision control, does not disclose internal notes, hides and restores the source", async () => {
     const { write, state } = await setup();
     expect((await write(0, "draft", { confirmed: false })).statusCode).toBe(200);

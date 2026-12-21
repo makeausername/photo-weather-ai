@@ -1,3 +1,4 @@
+import { checkViewpointRegion } from "@photo-weather/shared";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { findSpots, buildLibrary, datasetPath } from "../components/spot-library";
@@ -18,6 +19,22 @@ describe("field library", () => {
     );
     expect(data.license).toBe("ODbL-1.0");
     const db = buildLibrary(data.rows);
+    expect(
+      db.all
+        .filter(
+          ({ point: p }) =>
+            checkViewpointRegion({
+              province: p.province!,
+              latitude: p.latitudeWgs84,
+              longitude: p.longitudeWgs84,
+            }).conflict,
+        )
+        .map((s) => s.point.id),
+    ).toEqual([]);
+    expect(findSpots(db, { keyword: "重庆洪崖洞", area: "" })[0]?.scene).toBe("night");
+    expect(
+      findSpots(db, { keyword: "新疆维吾尔自治区赛里木湖", area: "" })[0]?.point.province,
+    ).toBe("新疆");
     expect(db.regions.size).toBe(34);
     expect(db.all.length).toBeGreaterThan(4000);
     expect(new Set(db.all.map((p) => p.point.id)).size).toBe(db.all.length);

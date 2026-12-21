@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { Viewpoint, ViewpointReview } from "@photo-weather/shared";
+import { checkViewpointRegion, type Viewpoint, type ViewpointReview } from "@photo-weather/shared";
 import {
   getBaseLibrary,
   asViewpoint,
@@ -285,8 +285,56 @@ function ReviewEditor({
       : null;
   const base = entry.original;
   const ready = valid && !!point.name && !!point.province;
+  const region = valid && point.province ? checkViewpointRegion(point) : null;
+  const suggested = inferScene(p.name);
+  const dirty =
+    note !== "" ||
+    (Object.keys(point) as (keyof Viewpoint)[]).some((key) => point[key] !== entry.point[key]);
+  const leaveMessage = "机位修改尚未保存。确定放弃修改并离开吗？";
+  const confirmation = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pending) confirmation.current?.focus();
+  }, [pending]);
+  useEffect(() => {
+    if (!dirty || preview) return;
+    function unload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    function guard(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link =
+        event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (
+        !link ||
+        link.target === "_blank" ||
+        link.download ||
+        link.getAttribute("href")?.startsWith("#")
+      )
+        return;
+      if (!window.confirm(leaveMessage)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", guard, true);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      document.removeEventListener("click", guard, true);
+    };
+  }, [dirty, preview]);
   async function save(state: State) {
     if (preview || busy) return;
+    if (state === "verified" && (!ready || region?.conflict)) return;
     warn("");
     if (state !== "draft" && note.trim().length < 4) {
       warn("请填写至少四个字的核验依据或操作原因。");
@@ -319,15 +367,22 @@ function ReviewEditor({
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready) void save("draft");
+    if (ready && !pending) void save("draft");
   }
   return (
     <div className="vp-admin">
       <div className="vp-head">
-        <button disabled={busy} onClick={cancel}>
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (!dirty || window.confirm(leaveMessage)) cancel();
+          }}
+        >
           ‹ 返回列表
         </button>
-        <small>{entry.review ? "记录版本 " + entry.review.revision : "尚未核验"}</small>
+        <small aria-live="polite">
+          {dirty ? "修改未保存" : entry.review ? "记录版本 " + entry.review.revision : "尚未核验"}
+        </small>
       </div>
       <div className="vp-grid">
         <form
@@ -380,6 +435,18 @@ function ReviewEditor({
                 </select>
               </label>
             </div>
+            {suggested !== "general" && suggested !== p.scene && (
+              <button
+                type="button"
+                onClick={() => {
+                  set({ ...p, scene: suggested });
+                  confirm(undefined);
+                  warn("");
+                }}
+              >
+                采用名称建议 · {scenes[suggested]}
+              </button>
+            )}
             <div className="vp-pair">
               <label>
                 WGS84 纬度
@@ -409,6 +476,32 @@ function ReviewEditor({
               </label>
             </div>
             {lat && lon && !valid && <p role="alert">请核对经纬度顺序和国内坐标范围。</p>}
+            {region?.message && (
+              <p role={region.conflict ? "alert" : "status"}>
+                {region.message}
+                {region.conflict && "可存草稿，修正后才能发布。"}
+              </p>
+            )}
+            {region?.conflict && region.matches.length === 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  set({ ...p, province: region.matches[0]! });
+                  confirm(undefined);
+                  warn("");
+                }}
+              >
+                改为{region.matches[0]}
+              </button>
+            )}
+            {valid && (
+              <p className="vp-compare" aria-live="polite">
+                {point.province || "未选地区"} · {scenes[p.scene]}
+                {shift !== null &&
+                  " · 距公开位置 " +
+                    (shift < 1000 ? Math.round(shift) + " m" : (shift / 1000).toFixed(2) + " km")}
+              </p>
+            )}
             <label>
               检索别名与附近地名
               <input
@@ -437,7 +530,7 @@ function ReviewEditor({
             )}
             {error && <p role="alert">{error}</p>}
             {pending ? (
-              <div className="vp-note" role="status">
+              <div ref={confirmation} tabIndex={-1} className="vp-note" role="status">
                 <strong>{actions[pending]}</strong>
                 <p>
                   {pending === "verified"
@@ -466,7 +559,7 @@ function ReviewEditor({
                 <button
                   type="button"
                   className="vp-primary"
-                  disabled={!ready}
+                  disabled={!ready || !!region?.conflict}
                   onClick={() => void save("verified")}
                 >
                   核验并发布
@@ -530,7 +623,7 @@ function ReviewEditor({
           ) : (
             <p>{preview ? "预览模式不请求地形。" : "填写完整坐标后，自动读取本地 DEM。"}</p>
           )}
-          <p>名称建议场景 · {scenes[inferScene(p.name)]}。地形仅供对照，不能代替人工核验。</p>
+          <p>名称建议场景 · {scenes[suggested]}。地形仅供对照，不能代替人工核验。</p>
         </section>
       </div>
     </div>

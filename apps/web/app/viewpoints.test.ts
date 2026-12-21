@@ -17,6 +17,27 @@ const p = {
   scene: "coast" as const,
 };
 describe("catalogue correction and discovery", () => {
+  it.each([
+    ["洪崖洞观景点", "night"],
+    ["重庆山城夜景机位", "night"],
+    ["梅里雪山观景台", "snow"],
+    ["老虎嘴梯田观景台", "terrace"],
+    ["故宫角楼", "heritage"],
+    ["长白山天池", "lake"],
+    ["华山西峰", "mountain"],
+  ])("recognizes %s", (name, scene) => expect(inferScene(name)).toBe(scene));
+  it("ranks a nearby scenic result above an unrelated identical name and an entrance", () => {
+    const places = browserPlaces({
+      places: [
+        { name: "天涯海角", lonlat: "121.37662,31.21787" },
+        { name: "天涯海角游览区", lonlat: "109.38,18.29" },
+        { name: "天涯海角景区出口", lonlat: "109.345,18.293" },
+      ],
+    });
+    expect(groupPlaces("天涯海角", places, original.all[0]!.point)[0]?.primary.name).toBe(
+      "天涯海角游览区",
+    );
+  });
   it("folds only adjacent identically named library positions, preserving every coordinate", () => {
     const library = buildLibrary(
       [30.00198, 30.00202, 30.01].map((lat, i) => [

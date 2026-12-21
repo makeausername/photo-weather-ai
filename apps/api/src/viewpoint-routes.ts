@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { createAuditLog } from "@photo-weather/db";
 import {
+  checkViewpointRegion,
   viewpointRegions,
   viewpointScenes,
   type PublicViewpoints,
@@ -90,6 +91,10 @@ export function registerViewpoints(
     const { id, revision, state, point, note, confirmed } = parsed.data;
     if (state !== "draft" && (!confirmed || note.length < 4))
       return reply.code(400).send({ message: "请确认操作并填写至少四个字的核验依据或原因。" });
+    if (state === "verified") {
+      const check = checkViewpointRegion(point);
+      if (check.conflict) return reply.code(400).send({ message: check.message });
+    }
     if (state === "reset" && (!revision || !id.startsWith("osm:")))
       return reply.code(400).send({ message: "只能恢复已修改的原始点位。" });
     const conflict = () =>

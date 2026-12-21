@@ -72,6 +72,7 @@ export function buildLibrary(input: unknown) {
       !["view", "landmark"].includes(kind)
     )
       throw Error("无效机位");
+    // A coastal landmark such as 海月广场 needs its scenic context (三亚湾 / 椰梦长廊).
     const scene = inferScene(neighbor + " " + name);
     const nearby = neighbor.split(" ").at(-1) || localities.split(" ")[0];
     const displayName =
@@ -202,7 +203,9 @@ export function findSpots(library: SpotLibrary, opts: SpotQuery) {
     const { point: p, title, aliases, context } = s;
     const province = p.province!;
     const key = query.startsWith(province)
-      ? query.slice(province.length).replace(/^[省市]/, "")
+      ? query
+          .slice(province.length)
+          .replace(/^(?:(?:维吾尔|壮族|回族)?自治区|特别行政区|[省市])/, "")
       : query;
     const neighborhood = key
       ? [...s.keywords, ...s.localities.split(" "), ...aliases].filter(Boolean)
@@ -231,7 +234,9 @@ export function findSpots(library: SpotLibrary, opts: SpotQuery) {
     const distance = near ? distanceMeters(near, p) : Infinity;
     if (area === "near" && distance > 10000) continue;
     const score =
-      (exact ? 100 : qualified ? 85 : directContext ? 79 : partial ? 65 : related ? 45 : 0) +
+      (exact ? 125 : qualified ? 94 : directContext ? 84 : partial ? 65 : related ? 45 : 0) +
+      (key && title.startsWith(key) && /观景|摄影|拍摄|日出|日落/.test(title) ? 19 : 0) +
+      (key && !exact && /停车场|售票|入口|游客中心|公交站|商店|饭店|酒店/.test(title) ? -36 : 0) +
       (s.kind === "view" ? 6 : 0) +
       (p.dataStatus === "verified" ? 22 : 0) +
       (/观景台|拍摄点|摄影点|摄影平台/.test(p.name) ? 4 : 0) +

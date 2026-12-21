@@ -144,8 +144,11 @@ export function FreeWeatherWorkbench({
   const [picker, setPicker] = useState<"library" | "import" | null>(null);
   const [refine, setRefine] = useState<SelectedLocation>();
   const [preview, inspect] = useState<SelectedLocation | null>(null);
+  const [showDistant, setShowDistant] = useState(false);
   const [anchor, setAnchor] = useState<SelectedLocation | null>(null);
   const [area, setArea] = useState("");
+  // Only the dropdown changes the pinned scope. A suggested retry belongs to its results.
+  const [retryArea, setRetryArea] = useState<{ code: string; name: string } | null>(null);
   const [cities, setCities] = useState<LookupResult["cities"]>([]);
   const [fallback, setFallback] = useState<LookupResult["fallback"]>("off");
   const [policy, setPolicy] = useState<{ provider: string; reverse: string; basemap: string }>();
@@ -245,6 +248,8 @@ export function FreeWeatherWorkbench({
     lookupAbort.current?.abort();
     setFallback("off");
     setCities([]);
+    setRetryArea(null);
+    setShowDistant(false);
     inspect(null);
     setPlaces([]);
     setSearching(false);
@@ -571,7 +576,8 @@ export function FreeWeatherWorkbench({
         )
         .slice(0, 5)
     : [];
-  async function runSearch(backup = false, scope = area) {
+  async function runSearch(backup = false, retry?: { code: string; name: string }) {
+    const scope = backup ? "" : retry?.code ?? area;
     const query = search.trim();
     clearLookup();
     setPicker(null);
@@ -580,6 +586,7 @@ export function FreeWeatherWorkbench({
       setSearchError("请输入至少两个字，或使用坐标查询。");
       return;
     }
+    setRetryArea(retry ?? null);
     const request = searchRequest.current;
     const controller = new AbortController();
     lookupAbort.current = controller;
@@ -649,6 +656,7 @@ export function FreeWeatherWorkbench({
   const suggested =
     anchor &&
     !area &&
+    !retryArea &&
     places[0]?.source === "tianditu" &&
     places.every((p) => commercial(p) || distanceMeters(anchor, p) > 30000)
       ? provinces.find((p) => p.name === anchor.province)
@@ -919,7 +927,24 @@ export function FreeWeatherWorkbench({
                 )}
               </select>
             </label>
-            <span>{area === "near" ? "查询时发送当前机位坐标" : "浏览器直连天地图"}</span>
+            {area && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearLookup();
+                  setArea("");
+                }}
+              >
+                恢复全国
+              </button>
+            )}
+            <span>
+              {area === "near"
+                ? "查询时发送当前机位坐标"
+                : area
+                  ? "已固定地区"
+                  : "浏览器直连天地图"}
+            </span>
           </div>
         )}
         {picker === "import" && (
@@ -994,13 +1019,20 @@ export function FreeWeatherWorkbench({
                 key={c.code}
                 type="button"
                 onClick={() => {
-                  setArea(c.code);
-                  void runSearch(false, c.code);
+                  void runSearch(false, c);
                 }}
               >
                 {c.name}
               </button>
             ))}
+          </div>
+        )}
+        {retryArea && (
+          <div className="pw-scope">
+            <span role="status">本次在线查询限定{retryArea.name}，下次按上方范围搜索</span>
+            <button type="button" disabled={searching} onClick={() => void runSearch()}>
+              恢复原范围再查
+            </button>
           </div>
         )}
         {searchError && (
@@ -1033,15 +1065,24 @@ export function FreeWeatherWorkbench({
             <button
               type="button"
               onClick={() => {
-                setArea(suggested.code);
-                void runSearch(false, suggested.code);
+                void runSearch(false, suggested);
               }}
             >
               限定{suggested.name}再查
             </button>
           </div>
         )}
-        {places.length > 0 && (
+        {suggested && (
+          <button
+            type="button"
+            className="pw-scope"
+            aria-expanded={showDistant}
+            onClick={() => setShowDistant(!showDistant)}
+          >
+            {showDistant ? "收起" : "展开"}异地或商户结果（{places.length}）
+          </button>
+        )}
+        {places.length > 0 && (!suggested || showDistant) && (
           <ul className="pw-searchresults">
             {clusters.map(({ primary, others, spread }) => (
               <li key={primary.id}>
