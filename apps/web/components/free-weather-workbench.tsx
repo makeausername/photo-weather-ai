@@ -1255,6 +1255,20 @@ export function FreeWeatherWorkbench({
               ))}
             </aside>
             <CloudSeaMap
+              studio={
+                location && result && mapPanel === "forecast"
+                  ? {
+                      mountain,
+                      result,
+                      date,
+                      rows,
+                      index: hourIndex,
+                      select: selectHour,
+                      location,
+                      cloud: layer === "cloud",
+                    }
+                  : undefined
+              }
               places={mapPlaces}
               candidate={candidate}
               setCandidate={setCandidate}

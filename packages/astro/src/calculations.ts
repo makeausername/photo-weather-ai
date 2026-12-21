@@ -43,6 +43,22 @@ const milkyWayNoteZh = "银河窗口为简化本地估算，实际拍摄仍需�
 
 let isGalacticCenterDefined = false;
 
+/** Local civil day for the photographic viewfinder, independent of forecast coverage. */
+export function createPhotoDay(input: AstroInput) {
+  const context = normalizeInput(input);
+  const { timezone } = context;
+  return {
+    start: zonedDateTimeToUtcMs(input.date, timezone, 0, 0, 0),
+    end: zonedDateTimeToUtcMs(addDays(input.date, 1), timezone, 0, 0, 0),
+    at(ms: number) {
+      return {
+        sun: getBodyHorizontal(Body.Sun, ms, context),
+        moon: getBodyHorizontal(Body.Moon, ms, context),
+      };
+    },
+  };
+}
+
 /** The selected observing night belongs to the local date on which it starts.
  * Use consecutive local noons, including on DST transitions and polar days. */
 export function createNightSky(input: AstroInput) {

@@ -1,4 +1,5 @@
 export * from "./map-services.js";
+export * from "./map-field.js";
 export * from "./viewpoints.js";
 export * from "./support.js";
 export type * from "./admin-operations.js";

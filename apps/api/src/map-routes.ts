@@ -16,6 +16,8 @@ import {
 import { AstroServiceClient, resolveAstroServiceConfig } from "./astro-service-client.js";
 import { usableRegion } from "./terrain-region.js";
 import { z } from "zod";
+import { createFieldLoader } from "./map-field.js";
+import { readRuntimeOpenMeteoConfig } from "./weather-provider.js";
 
 type Options = { env?: NodeJS.ProcessEnv; dbClient?: DatabaseClient };
 function stringValue(value: unknown) {
@@ -76,6 +78,20 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
       longitude: z.number().finite().min(-180).max(180),
     })
     .strict();
+  const loadField = createFieldLoader();
+  app.post("/maps/weather-field", { bodyLimit: 1024 }, async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const point = pointSchema.safeParse(request.body);
+    if (!point.success) return reply.code(400).send({ message: "坐标超出采样范围" });
+    try {
+      const config = await readRuntimeOpenMeteoConfig(options);
+      if (!config.enabled || !config.realCallEnabled)
+        return reply.code(503).send({ message: "区域图层需要启用 Open-Meteo 真实调用。" });
+      return await loadField(point.data, config);
+    } catch {
+      return reply.code(503).send({ message: "区域气象采样暂不可用，机位预报仍可单独查看。" });
+    }
+  });
   app.post("/maps/profile", async (request, reply) => {
     const verify = (request.query as { mode?: string }).mode === "verify";
     const point = pointSchema.safeParse(request.body);
@@ -134,6 +150,7 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
             relief10km,
             relief20km,
             nearRelief,
+            horizon,
             validRays: horizon.filter((v) => v !== null).length,
             validSamples: region.validSampleCount,
             valleyDistance: valley.distance,

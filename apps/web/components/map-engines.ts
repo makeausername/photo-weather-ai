@@ -10,7 +10,9 @@ export type MapLabels = { scores?: ReadonlyMap<string, number>; relief?: Relief 
 export type MapEngine = {
   decorate(labels: MapLabels): void;
   update(places: readonly SelectedLocation[], selected: SelectedLocation | null): void;
-  focus(): void;
+  focus(zoom?: number): void;
+  project(latitude: number, longitude: number): { x: number; y: number };
+  watchViewport(repaint: () => void): () => void;
   fit(): void;
   zoom(delta: number): void;
   interact(enabled: boolean): void;
@@ -172,14 +174,23 @@ export async function createOsmMap(
       ),
     );
   });
-  const focus = () => {
+  const focus = (zoom = 13) => {
     if (selected)
-      map.setView([selected.latitudeWgs84, selected.longitudeWgs84], 13, { animate: false });
+      map.setView([selected.latitudeWgs84, selected.longitudeWgs84], zoom, { animate: false });
   };
   let labels: MapLabels = {},
     overlay: ReturnType<typeof L.imageOverlay> | undefined;
   return {
     center,
+    project(latitude, longitude) {
+      return map.latLngToContainerPoint([latitude, longitude]);
+    },
+    watchViewport(repaint) {
+      map.on("move zoom resize", repaint);
+      return () => {
+        map.off("move zoom resize", repaint);
+      };
+    },
     refine(point) {
       map.setView([point.latitudeWgs84, point.longitudeWgs84], 16, { animate: false });
     },
@@ -300,6 +311,7 @@ export async function createAmap(
     zoom: 7,
     center: [111.6, 33.8],
     viewMode: "2D",
+    rotateEnable: false,
     resizeEnable: true,
     scrollWheel: false,
     showLabel: true,
@@ -390,13 +402,25 @@ export async function createAmap(
       locationFromMap({ latitude: e.lnglat.getLat(), longitude: e.lnglat.getLng() }, "amap"),
     );
   });
-  const focus = () => {
-    if (selected) map.setZoomAndCenter(13, position(selected), true);
+  const focus = (zoom = 13) => {
+    if (selected) map.setZoomAndCenter(zoom, position(selected), true);
   };
   let labels: MapLabels = {},
     overlay: unknown;
   return {
     center,
+    project(latitude, longitude) {
+      const p = wgs84ToGcj02({ latitude, longitude, system: "wgs84" });
+      const pixel = map.lngLatToContainer(new AMap.LngLat(p.longitude, p.latitude));
+      return { x: pixel.getX(), y: pixel.getY() };
+    },
+    watchViewport(repaint) {
+      const events = ["mapmove", "zoomchange", "resize", "moveend"];
+      for (const event of events) map.on(event, repaint);
+      return () => {
+        for (const event of events) map.off(event, repaint);
+      };
+    },
     refine(point) {
       map.setZoomAndCenter(16, position(point), true);
     },

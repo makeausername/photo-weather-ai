@@ -7,7 +7,7 @@ import type {
 import { publicApiFetch } from "./api-client";
 import type { SelectedLocation } from "./selected-location";
 import { localTime } from "./free-weather-data";
-import { HourRail, metric, Metrics, trace } from "./field-timeline";
+import { metric, Metrics, trace } from "./field-timeline";
 import type { Relief } from "./map-engines";
 
 type Column = {
@@ -24,6 +24,7 @@ type Terrain = {
     elevationMeters: number;
     valleyBearing: number;
     ridgeBearing: number;
+    horizon?: (number | null)[];
     validRays: number;
     validSamples: number;
     relief10km: number | null;
@@ -143,9 +144,7 @@ export function MountainPanel({
   mountain,
   rows,
   result,
-  date,
   index,
-  select,
 }: {
   mountain: ReturnType<typeof useMountain>;
   rows: readonly Hour[];
@@ -163,7 +162,7 @@ export function MountainPanel({
   const forecastHeight = result.terrainSummary.elevationMeters;
   const mismatch =
     gridHeight != null && forecastHeight != null && Math.abs(gridHeight - forecastHeight) > 500;
-  const point = mismatch ? gridHeight : forecastHeight ?? gridHeight;
+  const point = local?.elevationMeters ?? (mismatch ? gridHeight : forecastHeight ?? gridHeight);
   const column = terrain && row ? columnAt(terrain.columns, Date.parse(row.time)) : undefined;
   const top = column?.top,
     bottom = column?.bottom;
@@ -178,16 +177,8 @@ export function MountainPanel({
       )
     : 1;
   const y = (z: number) => 100 - ((z - base) * 80) / range;
-  const window = result.cloudSeaAnalysis.dailyCloudSea.find((d) => d.date === date)?.bestWindow;
-  const first = Date.parse(rows[0]?.time ?? ""),
-    duration = Date.parse(rows.at(-1)?.time ?? "") - first;
-  const position = (time: string) =>
-    Math.max(0, Math.min(100, ((Date.parse(time) - first) * 100) / duration));
-  const focus: [number, number] | undefined =
-    window && duration > 0 ? [position(window.startTime), position(window.endTime)] : undefined;
   return (
     <section className="mountain-profile">
-      <HourRail label="云海" rows={rows} index={index} select={select} tz={tz} focusRange={focus} />
       <div className="field-block">
         <div className="field-title">
           <h2>机位与谷地云层</h2>

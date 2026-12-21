@@ -1,0 +1,322 @@
+/* The basemap retains its own controls, branding and gesture surface. */
+.photo-app .pw-real-map[data-mode] {
+  --atlas-ink: #255349;
+  --atlas-paper: #fcfbf4;
+  --atlas-muted: #546b61;
+  font-variant-numeric: tabular-nums;
+}
+.photo-app .pw-real-map[data-mode="field"] {
+  --atlas-ink: #15536b;
+  --atlas-muted: #456478;
+  --atlas-paper: #f5faf9;
+}
+.photo-app .pw-real-map [hidden]:is(.pw-map-viewport, .pw-basemap-footer) {
+  display: none;
+}
+.photo-app .atlas-tabs,
+.photo-app .atlas-tools,
+.atlas-bodies,
+.atlas-moments {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.photo-app .atlas-tabs {
+  padding: 6px;
+  background: var(--atlas-paper);
+}
+.photo-app :is(.atlas-tabs, .atlas-tools, .atlas-bodies, .atlas-moments) button,
+.photo-app :is(.atlas-legend, .atlas-lens) p button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  flex: 1;
+  padding: 0 6px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--atlas-ink);
+  font-size: 14px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.photo-app .atlas-tabs button[aria-pressed="true"] {
+  background: var(--atlas-ink);
+  color: white;
+}
+.photo-app .atlas-tabs button:active,
+.photo-app .atlas-tools button:active {
+  transform: scale(0.96);
+}
+.photo-app [data-mode="lens"] .atlas-tabs {
+  background: #10272b;
+  --atlas-ink: #c8d5cc;
+}
+.photo-app [data-mode="lens"] .atlas-tabs button[aria-pressed="true"] {
+  background: #fbc689;
+  color: #203234;
+}
+.atlas-weather,
+.atlas-weather canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.atlas-weather {
+  z-index: 1;
+  overflow: hidden;
+}
+.atlas-legend {
+  padding: 7px 14px 9px;
+  background: #102e40;
+  color: #f2f7fa;
+}
+.atlas-legend p,
+.atlas-lens p {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 2px 0;
+  color: #ccdee4;
+}
+.photo-app :is(.atlas-legend, .atlas-lens) p button {
+  display: inline-flex;
+  color: #ffda96;
+  text-decoration: underline;
+  margin-left: 6px;
+}
+.atlas-ramp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 7px 0 5px;
+  font-size: 12px;
+}
+.atlas-ramp i {
+  flex: 1;
+  height: 7px;
+  border-radius: 6px;
+}
+.photo-app .atlas-tools button,
+.photo-app .atlas-bodies button,
+.photo-app .atlas-moments button {
+  color: #f3f5ee;
+  font-size: 13px;
+  background: #ffffff0c;
+}
+.photo-app .atlas-legend .atlas-tools button[aria-pressed="true"] {
+  background: #bce9eb;
+  color: #123348;
+}
+.atlas-sheet {
+  position: relative;
+  z-index: 2;
+  background: var(--atlas-paper);
+  color: var(--atlas-ink);
+  box-shadow: 0 -5px 18px #173c2f0a;
+}
+.photo-app .atlas-handle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  cursor: grab;
+  position: relative;
+  padding: 18px 16px 9px;
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+  border: 0;
+}
+.atlas-handle:before {
+  content: "";
+  background: #a4b4ab;
+  width: 42px;
+  height: 4px;
+  position: absolute;
+  top: 6px;
+  left: calc(50% - 21px);
+  border-radius: 8px;
+}
+.photo-app .atlas-handle:active {
+  cursor: grabbing;
+}
+.atlas-station {
+  flex: 1;
+  min-width: 0;
+}
+.atlas-station b {
+  font-size: 19px;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.atlas-handle small {
+  display: block;
+  font-size: 12px;
+  color: var(--atlas-muted);
+  margin-top: 3px;
+  font-weight: 500;
+}
+.atlas-score {
+  font-size: 14px;
+  text-align: right;
+}
+.atlas-handle strong {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 20px;
+}
+.atlas-handle strong span {
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  background: var(--atlas-paper);
+  display: grid;
+  place-items: center;
+}
+.atlas-values,
+.atlas-extra {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-size: 12px;
+  color: var(--atlas-muted);
+  text-align: center;
+  margin: 5px 6px 10px;
+}
+.atlas-values b {
+  display: block;
+  color: var(--atlas-ink);
+  font-size: clamp(14px, 3.7vw, 17px);
+  margin-top: 4px;
+}
+.atlas-values div + div {
+  border-left: 1px solid #42675725;
+}
+.atlas-extra {
+  grid-template-columns: 1fr 1fr;
+  text-align: left;
+  padding: 10px 14px 4px;
+  gap: 10px;
+  font-size: 13px;
+}
+.atlas-extra b {
+  color: var(--atlas-ink);
+}
+.photo-app .atlas-sheet .field-rail {
+  --pw-orange: var(--atlas-ink);
+  background: #4375670c;
+}
+.atlas-lens {
+  background: #10272b;
+  padding: 0 12px 14px;
+  color: white;
+}
+.atlas-frame {
+  position: relative;
+  aspect-ratio: 3/2;
+  margin: 0 auto 9px;
+  max-width: 690px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #152436;
+}
+.atlas-frame:active {
+  cursor: grabbing;
+}
+.atlas-frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.atlas-frame div,
+.atlas-frame span {
+  position: absolute;
+  left: 10px;
+  font-size: 12px;
+  background: #10272bbb;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.atlas-frame div {
+  top: 9px;
+}
+.atlas-frame span {
+  bottom: 9px;
+}
+.atlas-frame div b {
+  margin-right: 8px;
+}
+.photo-app .atlas-bodies {
+  margin: 8px 0;
+}
+.photo-app .atlas-bodies button {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px;
+  font-weight: 400;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+.atlas-bodies button small {
+  font-size: 12px;
+}
+.photo-app .atlas-lens button[aria-pressed="true"] {
+  color: #ffda96;
+  background: #f0b36919;
+  border-color: #eab16a75;
+}
+.atlas-moments strong {
+  font-size: 22px;
+  padding: 0 6px;
+}
+.photo-app .atlas-lens input {
+  width: 100%;
+  height: 44px;
+  accent-color: #ffc37c;
+  cursor: ew-resize;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+@media (max-width: 360px) {
+  .photo-app .atlas-handle {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .atlas-handle small {
+    font-size: 11px;
+  }
+  .photo-app .atlas-bodies button,
+  .photo-app .atlas-tools button,
+  .photo-app .atlas-moments button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .atlas-moments strong {
+    font-size: 18px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo-app .atlas-tabs button,
+  .photo-app .atlas-tools button {
+    transition:
+      background-color 0.16s,
+      color 0.16s,
+      transform 0.14s;
+  }
+}

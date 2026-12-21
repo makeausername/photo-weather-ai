@@ -94,6 +94,7 @@ const publicRateLimitedRoutes = new Set([
   "POST /support/events",
   "POST /maps/usage",
   "POST /maps/profile",
+  "POST /maps/weather-field",
   "GET /support/codes",
   "POST /auth/login",
   "POST /auth/login/sms/send-code",

@@ -8,6 +8,7 @@ import { usePublicElevation } from "./mountain-profile.js";
 
 const routes = new Map<string, AdminService>([
   ["POST /forecast/calculate", "forecast"],
+  ["POST /maps/weather-field", "forecast"],
   ["POST /maps/profile", "terrain"],
   ["GET /search/places", "places"],
   ["GET /search/reverse-geocode", "reverse"],

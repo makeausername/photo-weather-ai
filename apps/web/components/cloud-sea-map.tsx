@@ -8,6 +8,14 @@ import { apiBaseUrl, publicApiFetch } from "./api-client";
 import { locationKey } from "./free-weather-data";
 
 import { distanceMeters, sceneOf } from "./position-tools";
+import { StudioTabs, StationSheet, FieldLegend, type Mode, type Studio } from "./map-studio";
+import { WeatherOverlay, useRegionalWeather } from "./weather-overlay";
+import type { Layer } from "./map-geometry";
+import dynamic from "next/dynamic";
+const PhotoFinder = dynamic(() => import("./photo-finder").then((m) => m.PhotoFinder), {
+  ssr: false,
+  loading: () => <p role="status">正在准备取景器…</p>,
+});
 import { TerrainCheck, NearbyPlace } from "./position-check";
 
 export function CloudSeaMap({
@@ -20,6 +28,7 @@ export function CloudSeaMap({
   onShowPlaces,
   scores,
   relief,
+  studio,
   scoreLabel,
   children,
 }: {
@@ -27,6 +36,7 @@ export function CloudSeaMap({
   readonly setCandidate: React.Dispatch<React.SetStateAction<SelectedLocation | null>>;
   readonly scores?: ReadonlyMap<string, number>;
   readonly relief?: Relief;
+  readonly studio?: Studio;
   readonly scoreLabel?: string;
   readonly children?: React.ReactNode;
   readonly refine?: SelectedLocation;
@@ -36,6 +46,16 @@ export function CloudSeaMap({
   readonly onSelect: (place: SelectedLocation) => void;
 }) {
   const score = selected ? scores?.get(locationKey(selected)) : undefined;
+  const [choice, choose] = useState<Mode>("ridge");
+  const [layer, setLayer] = useState<Layer>("speed");
+  const active = !candidate ? studio : undefined;
+  const mode = active ? choice : "ridge";
+  const field = mode === "field";
+  const region = useRegionalWeather(field ? selected : null);
+  const samples = region.data?.frames.find(
+    (f) => f.time === Date.parse(active?.rows[active.index]?.time ?? ""),
+  )?.samples;
+  const station = selected ? locationKey(selected) : "";
   const [visible, toggle] = useState(true);
   const container = useRef<HTMLDivElement>(null);
   const aim = useRef(false);
@@ -49,7 +69,7 @@ export function CloudSeaMap({
   function cancelSelection() {
     resetCandidate();
     setGroup([]);
-    if (selected) engine.current?.focus();
+    if (selected) engine.current?.focus(choice === "field" ? 11 : 13);
     else engine.current?.fit();
   }
   const engine = useRef<MapEngine | null>(null);
@@ -211,10 +231,31 @@ export function CloudSeaMap({
   useEffect(() => {
     if (!loading) engine.current?.decorate({ scores, relief: visible ? relief : undefined });
   }, [loading, scores, relief, visible, config]);
+  useEffect(() => {
+    if (!loading && field) engine.current?.focus(11);
+  }, [field, station, loading]);
   return (
-    <section className="pw-real-map" aria-label="云海地点地图">
-      <div className="pw-map-viewport">
+    <section data-mode={mode} className="pw-real-map" aria-label="云海地点地图">
+      {active && (
+        <StudioTabs
+          mode={mode}
+          choose={(m) => {
+            if (m === "ridge" && choice !== "ridge") engine.current?.focus();
+            setGroup([]);
+            choose(m);
+          }}
+        />
+      )}
+      <div className="pw-map-viewport" hidden={mode === "lens"}>
         <div ref={container} className="pw-map-surface" aria-label="可缩放的地理底图" />
+        {field && region.data && samples && !loading && !error && engine.current && (
+          <WeatherOverlay
+            map={engine.current}
+            layer={layer}
+            field={region.data}
+            samples={samples}
+          />
+        )}
         {candidate ? (
           <div className="pw-map-instructions">待确认机位</div>
         ) : relief ? (
@@ -229,7 +270,7 @@ export function CloudSeaMap({
         ) : (
           <div className="pw-map-instructions">点选位置 · 查看预报</div>
         )}
-        {!candidate && selected && scoreLabel && (
+        {!active && !candidate && selected && scoreLabel && (
           <div className="field-map-score">
             <span>{scoreLabel}</span>
             <b>{score == null ? "—" : Math.round(score)} / 100</b>
@@ -312,6 +353,25 @@ export function CloudSeaMap({
           </div>
         )}
       </div>
+      {active && mode === "lens" && <PhotoFinder key={station + active.date} studio={active} />}
+      {active && field && !error && (
+        <FieldLegend
+          data={region.data}
+          layer={layer}
+          choose={setLayer}
+          ready={!!samples?.some((p) => p[layer] != null)}
+          retry={region.retry}
+          tz={active.result.calendarBasis.timezone}
+        />
+      )}
+      {active && mode !== "lens" && (
+        <StationSheet
+          key={station + mode + active.date}
+          studio={active}
+          field={field}
+          score={score}
+        />
+      )}
       {candidate && (
         <div className="pw-map-selection" role="status">
           <div style={{ flexBasis: "100%" }}>
@@ -364,8 +424,8 @@ export function CloudSeaMap({
           ))}
         </div>
       )}
-      {!candidate && children}
-      <div className="pw-basemap-footer">
+      {!candidate && mode === "ridge" && children}
+      <div className="pw-basemap-footer" hidden={mode === "lens"}>
         <span>
           {!config
             ? "地理底图"
