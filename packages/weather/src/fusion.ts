@@ -1,3 +1,4 @@
+import { applyWind, chooseWind } from "./wind.js";
 import type {
   CloudLayerCoverageSummary,
   CloudLayerFieldCoverageSummary,
@@ -130,7 +131,21 @@ type ConsensusEligibleField = (typeof consensusEligibleFields)[number];
 type FieldConsensusStrategy = "median" | "upper_percentile" | "lower_percentile";
 
 export function fuseWeatherSources(input: WeatherFusionInput): WeatherFusionResult {
-  const usableBundles = input.providerBundles.filter((bundle) => bundle.hourly.length > 0);
+  // Different providers may label the very same instant in UTC or local time.
+  // Preserve the first label; never round or merge distinct observation times.
+  const labels = new Map<number, string>();
+  const usableBundles = input.providerBundles
+    .filter((bundle) => bundle.hourly.length > 0)
+    .map((bundle) => ({
+      ...bundle,
+      hourly: bundle.hourly.map((hour) => {
+        const stamp = Date.parse(hour.time);
+        if (!Number.isFinite(stamp)) return hour;
+        const first = labels.get(stamp);
+        if (!first) labels.set(stamp, hour.time);
+        return first && first !== hour.time ? { ...hour, time: first } : hour;
+      }),
+    }));
   if (usableBundles.length === 0) {
     return emptyFusionResult();
   }
@@ -140,8 +155,8 @@ export function fuseWeatherSources(input: WeatherFusionInput): WeatherFusionResu
   const primaryBundle = choosePrimaryBundle(providerFamilyBundles);
   const hourlyTimes = [
     ...new Set(providerFamilyBundles.flatMap((bundle) => bundle.hourly.map((hour) => hour.time))),
-  ].sort();
-  const baseConflictFlags = detectConflicts(providerFamilyBundles);
+  ].sort((a, b) => Date.parse(a) - Date.parse(b));
+  const baseConflictFlags = [...detectConflicts(providerFamilyBundles)];
   const multiSourceAgreementContext = buildMultiSourceAgreementContext({
     providerBundles: providerFamilyBundles,
     selectedSpotElevationMeters: input.selectedSpotElevationMeters,
@@ -162,6 +177,27 @@ export function fuseWeatherSources(input: WeatherFusionInput): WeatherFusionResu
       ),
     )
     .filter((hour): hour is NormalizedHourlyWeather => hour !== null);
+  for (const hour of baseFusedHourly) {
+    if (
+      hour.windConflict &&
+      !baseConflictFlags.some(
+        (f) => f.time === hour.time && (f.field === "windSpeed" || f.field === "windGust"),
+      )
+    )
+      baseConflictFlags.push({
+        field: "windSpeed",
+        time: hour.time,
+        providers: [
+          ...new Set(
+            usableBundles
+              .filter((b) => b.hourly.some((h) => h.time === hour.time))
+              .map((b) => b.providerCode),
+          ),
+        ],
+        severity: "medium",
+        noteZh: "风况来源存在差异或异常，已按同源时次选取，缺项留空。",
+      });
+  }
   const providerFamilyCloudLayerCoverage = resolveCloudLayerHourlyCoverage({
     providerBundles: providerFamilyBundles,
     baseHourlyRows: baseFusedHourly,
@@ -239,6 +275,9 @@ export function fuseWeatherSources(input: WeatherFusionInput): WeatherFusionResu
     ...new Set([
       ...buildMissingDataNotes(confidenceByField, sourceSummaries),
       ...coverageMissingDataNotes(cloudLayerCoverage),
+      ...(baseFusedHourly.some((h) => h.windConflict)
+        ? ["部分时段风况来源有分歧或数据异常，请复核风速与阵风。"]
+        : []),
       ...(temperatureConfidenceCap < 1
         ? multiSourceAgreementContext.keyWarningsZh.filter((note) => note.startsWith("气温"))
         : []),
@@ -507,11 +546,21 @@ function fuseCurrent(
   primaryBundle: WeatherDataBundle,
   firstFusedHour: NormalizedHourlyWeather | undefined,
 ): NormalizedCurrentWeather | undefined {
-  if (primaryBundle.currentWeather?.dataKind === "observation") {
-    return primaryBundle.currentWeather;
-  }
-  if (primaryBundle.currentWeather && !firstFusedHour) {
-    return primaryBundle.currentWeather;
+  const current = primaryBundle.currentWeather;
+  if (current && (current.dataKind === "observation" || !firstFusedHour)) {
+    if (
+      current.windGust != null &&
+      (!Number.isFinite(current.windGust) ||
+        current.windGust < current.windSpeed ||
+        current.windGust > 180)
+    ) {
+      return {
+        ...current,
+        windGust: null,
+        missingFields: [...new Set([...(current.missingFields ?? []), "windGust"])],
+      };
+    }
+    return current;
   }
 
   if (!primaryBundle.currentWeather && !firstFusedHour) {
@@ -520,6 +569,20 @@ function fuseCurrent(
 
   const primary = primaryBundle.currentWeather;
   const hour = firstFusedHour;
+  const wind =
+    hour && (!primary || Date.parse(primary.observedAt) === Date.parse(hour.time)) ? hour : primary;
+  const gust = wind?.windGust;
+  const windGust = gust != null && wind && gust >= wind.windSpeed && gust <= 180 ? gust : null;
+  const missing = new Set([...(primary?.missingFields ?? []), ...(hour?.missingFields ?? [])]);
+  for (const [field, value] of [
+    ["windSpeed", wind?.windSpeed],
+    ["windDirection", wind?.windDirection],
+    ["windGust", windGust],
+  ] as const) {
+    missing.delete("invalid:" + field);
+    if (value == null) missing.add(field);
+    else missing.delete(field);
+  }
   const requireCurrentNumber = (field: string, ...candidates: unknown[]): number => {
     const value = candidates.find(hasUsableNumber);
     if (typeof value !== "number") {
@@ -544,9 +607,9 @@ function fuseCurrent(
     humidity: requireCurrentNumber("humidity", primary?.humidity, hour?.humidity),
     dewPoint: thermodynamics.values.dewPoint,
     dewPointSpread: thermodynamics.values.dewPointSpread,
-    windSpeed: requireCurrentNumber("windSpeed", primary?.windSpeed, hour?.windSpeed),
-    windDirection: primary?.windDirection ?? hour?.windDirection ?? null,
-    windGust: primary?.windGust ?? hour?.windGust ?? null,
+    windSpeed: requireCurrentNumber("windSpeed", wind?.windSpeed),
+    windDirection: wind?.windDirection ?? null,
+    windGust,
     pressure: primary?.pressure ?? hour?.pressure ?? null,
     visibility: primary?.visibility ?? hour?.visibility ?? null,
     cloudTotal: primary?.cloudTotal ?? hour?.cloudTotal ?? null,
@@ -626,9 +689,9 @@ function fuseCurrent(
     weatherTextZh: primary?.weatherTextZh ?? hour?.weatherTextZh ?? null,
     weatherCode: primary?.weatherCode ?? hour?.weatherCode ?? null,
     airQuality: primary?.airQuality ?? currentAirQualityFromHour(hour),
-    missingFields: [
-      ...new Set([...(primary?.missingFields ?? []), ...(hour?.missingFields ?? [])]),
-    ].filter((field) => field !== "dewPoint" && field !== "dewPointSpread"),
+    missingFields: [...missing].filter(
+      (field) => field !== "dewPoint" && field !== "dewPointSpread",
+    ),
     estimatedFields: [
       ...new Set([...(primary?.estimatedFields ?? []), ...(hour?.estimatedFields ?? [])]),
       ...(thermodynamics.derived ? ["dewPoint", "dewPointSpread"] : []),
@@ -668,7 +731,7 @@ function aggregateOpenMeteoFamily(
   const primaryBundle = modelBundles[0]!;
   const hourlyTimes = [
     ...new Set(modelBundles.flatMap((bundle) => bundle.hourly.map((hour) => hour.time))),
-  ].sort();
+  ].sort((a, b) => Date.parse(a) - Date.parse(b));
   const baseHourly = hourlyTimes
     .map((time) => fuseHourlyAt(time, modelBundles, primaryBundle, target))
     .filter((hour): hour is NormalizedHourlyWeather => hour !== null)
@@ -802,6 +865,10 @@ function fuseHourlyAt(
       missingFields.delete(field);
     }
   }
+
+  const wind = chooseWind(candidates, primaryHour, Number(next.windSpeed));
+  if (!wind) return null;
+  applyWind(wind, next, fieldMetadata, missingFields, estimatedFields);
 
   // Temperature, humidity and dew point describe one air mass at one elevation.
   // Never combine a point temperature with another model's grid dew point.

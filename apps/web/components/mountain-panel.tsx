@@ -8,6 +8,7 @@ import { publicApiFetch } from "./api-client";
 import type { SelectedLocation } from "./selected-location";
 import { localTime } from "./free-weather-data";
 import { metric, Metrics, trace } from "./field-timeline";
+import type { sceneContext, TerrainEvidence } from "./position-tools";
 import type { Relief } from "./map-engines";
 
 type Column = {
@@ -21,6 +22,9 @@ type Terrain = {
   profile: number[] | null;
   local?: {
     datasetVersion: string;
+    low?: number;
+    high?: number;
+    seaLevelPatch?: boolean;
     elevationMeters: number;
     valleyBearing: number;
     ridgeBearing: number;
@@ -36,6 +40,19 @@ type Terrain = {
   columns: Column[];
 };
 
+export function stationTerrain(local?: Terrain["local"]): TerrainEvidence | undefined {
+  if (!local || local.low == null || local.high == null) return undefined;
+  return {
+    dataset: local.datasetVersion,
+    elevation: local.elevationMeters,
+    low: local.low,
+    high: local.high,
+    nearRelief: local.nearRelief,
+    ridgeBearing: local.ridgeBearing,
+    rays: local.validRays,
+    seaLevelPatch: local.seaLevelPatch,
+  };
+}
 // Interpolate the elevation grid in WGS84. Keep the underlying labels and roads visible.
 function contours({ grid, bounds }: Terrain): Relief | undefined {
   if (bounds[1] >= bounds[3] || !grid || ![81, 10201].includes(grid.length)) return;
@@ -141,11 +158,13 @@ export function columnAt(columns: Column[], time: number) {
   return columns.find((c) => c.time === Math.round(time / 3600000) * 3600000);
 }
 export function MountainPanel({
+  context,
   mountain,
   rows,
   result,
   index,
 }: {
+  context: ReturnType<typeof sceneContext>;
   mountain: ReturnType<typeof useMountain>;
   rows: readonly Hour[];
   result: Forecast;
@@ -181,9 +200,10 @@ export function MountainPanel({
     <section className="mountain-profile">
       <div className="field-block">
         <div className="field-title">
-          <h2>机位与谷地云层</h2>
+          <h2>机位与{context.subject}云层</h2>
           <span>
-            {row ? localTime(row.time, tz) : "无预报"} · {local ? "谷地方向" : "东西剖面"}
+            {row ? localTime(row.time, tz) : "无预报"} ·{" "}
+            {local ? (context.valley ? "谷地方向" : "低点方向") : "东西剖面"}
           </span>
         </div>
         <strong className="field-headline">
@@ -198,7 +218,7 @@ export function MountainPanel({
                     ? "接近估算云顶"
                     : (delta > 0 ? "高出云顶约 " : "低于云顶约 ") + metric(Math.abs(delta), " m")
                   : column?.state === "clear"
-                    ? "谷地低云不集中"
+                    ? context.subject + "低云不集中"
                     : column?.state === "open"
                       ? "云顶高度待确认"
                       : "暂无云层高度"}
@@ -304,7 +324,8 @@ export function MountainPanel({
             ) : (
               "Open-Meteo 高程网格间距约 1.25 km，等高距 100 m，东西向剖面取 25 点。谷地取剖面最低点。"
             )}
-            优先采用预报机位海拔，缺测时使用中心栅格。按等压面云量 ≥ 50% 寻找距地 3 km
+            优先采用本地 DEM 机位高程，缺测时参考预报海拔及剖面中心栅格。按等压面云量 ≥ 50% 寻找距地
+            3 km
             内的最低云层，用相邻层中点估算边界。横线只用于高度比较，无法判断实际覆盖范围或现场遮挡。
           </p>
           {local && (

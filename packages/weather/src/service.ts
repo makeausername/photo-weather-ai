@@ -700,7 +700,17 @@ function normalizeCurrentWeather(input: {
   if (input.firstHour?.pressure === null || input.firstHour?.pressure === undefined) {
     missingFields.add("pressure");
   }
-  if (input.firstHour?.windDirection === null || input.firstHour?.windDirection === undefined) {
+  const sameHour =
+    input.firstHour &&
+    (!input.current || Date.parse(input.firstHour.time) === Date.parse(input.current.observedAt))
+      ? input.firstHour
+      : undefined;
+  const speed = input.current?.windSpeedMetersPerSecond ?? input.firstHour!.windSpeed;
+  const direction = input.current?.windDirectionDegrees ?? sameHour?.windDirection ?? null;
+  const gust = sameHour?.windGust;
+  const windGust = gust != null && gust >= speed && gust <= 180 ? gust : null;
+  if (windGust == null) missingFields.add("windGust");
+  if (direction == null) {
     missingFields.add("windDirection");
   }
 
@@ -718,9 +728,9 @@ function normalizeCurrentWeather(input: {
     humidity: input.current?.humidityPercent ?? input.firstHour!.humidity,
     dewPoint,
     dewPointSpread,
-    windSpeed: input.current?.windSpeedMetersPerSecond ?? input.firstHour!.windSpeed,
-    windDirection: input.firstHour?.windDirection ?? null,
-    windGust: input.firstHour?.windGust ?? null,
+    windSpeed: speed,
+    windDirection: direction,
+    windGust,
     pressure: input.firstHour?.pressure ?? null,
     visibility,
     cloudTotal: input.current?.cloudCoverPercent ?? input.firstHour?.cloudTotal ?? null,

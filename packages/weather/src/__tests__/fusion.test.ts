@@ -1,4 +1,5 @@
-﻿import { describe, expect, it } from "vitest";
+﻿import { normalizeOpenMeteoHourlyIntervals } from "../open-meteo-hourly-intervals.js";
+import { describe, expect, it } from "vitest";
 import type { NormalizedHourlyWeather } from "@photo-weather/shared";
 import {
   fuseWeatherSources,
@@ -14,6 +15,125 @@ const coordinates = {
   longitude: 118.1718,
   system: "wgs84",
 } as const;
+
+describe("coherent hourly wind", () => {
+  it("aligns equivalent UTC and China timestamps without combining adjacent hours", () => {
+    const result = fuse(
+      bundle(
+        "qweather",
+        "和风天气",
+        hour({ windSpeed: 6.9, windGust: null, providerCode: "qweather" }),
+      ),
+      bundle(
+        "open_meteo",
+        "Open-Meteo",
+        hour({ time: "2026-05-21T22:00:00Z", windSpeed: 1.84, windGust: 5.1, windDirection: 139 }),
+      ),
+    );
+    expect(result.fusedHourly).toHaveLength(1);
+    expect(result.fusedHourly[0]).toMatchObject({
+      time: "2026-05-22T06:00:00+08:00",
+      windSpeed: 1.84,
+      windGust: 5.1,
+      windDirection: 139,
+    });
+  });
+  it("retains the normalized preceding-hour gust through both fusion passes", () => {
+    const [row] = normalizeOpenMeteoHourlyIntervals([
+      hour({ windGust: 9 }),
+      hour({ time: "2026-05-22T07:00:00+08:00", windGust: 5.8 }),
+    ]);
+    const h = fuse(bundle("open_meteo", "Open-Meteo", row!)).fusedHourly[0]!;
+    expect(h.windGust).toBe(5.8);
+    expect(h.fieldMetadata?.windGust?.sourceValidTime).toBe("2026-05-22T07:00:00+08:00");
+  });
+  function fuse(...providerBundles: WeatherDataBundle[]) {
+    return fuseWeatherSources({
+      providerBundles,
+      target: "general",
+      location: { coordinates },
+      forecastStart: "2026-05-22T00:00:00+08:00",
+      forecastEnd: "2026-05-23T00:00:00+08:00",
+    });
+  }
+  it.each([3.7, 6.4])("never combines 6.9 m/s with a lower %s m/s gust", (gust) => {
+    const result = fuse(
+      bundle(
+        "qweather",
+        "和风天气",
+        hour({ windSpeed: 6.9, windGust: gust, windDirection: 68, providerCode: "qweather" }),
+      ),
+      bundle(
+        "open_meteo",
+        "Open-Meteo",
+        hour({ windSpeed: 1.84, windGust: 5.1, windDirection: 139 }),
+      ),
+    );
+    const h = result.fusedHourly[0]!;
+    expect(h).toMatchObject({
+      windSpeed: 1.84,
+      windGust: 5.1,
+      windDirection: 139,
+      windConflict: true,
+    });
+    expect(result.current?.windGust).toBe(5.1);
+    expect(result.conflictFlags.some((flag) => flag.field === "windSpeed")).toBe(true);
+    for (const key of ["windSpeed", "windGust", "windDirection"])
+      expect(h.fieldMetadata?.[key]?.providerCode).toBe("open_meteo");
+  });
+  it("leaves rejected gusts missing instead of inventing a minimum or borrowing a different time", () => {
+    const result = fuse(
+      bundle("qweather", "和风天气", hour({ windSpeed: 6.9, windGust: 3.7 })),
+      bundle("open_meteo", "Open-Meteo", hour({ time: "2026-05-22T07:00:00+08:00", windGust: 10 })),
+    );
+    expect(result.fusedHourly[0]?.windGust).toBeNull();
+    expect(result.fusedHourly[0]?.missingFields).toContain("windGust");
+    expect(result.current?.windGust).toBeNull();
+    expect(result.fusedHourly[1]?.windGust).toBe(10);
+  });
+  it("rejects metadata from a different valid time and keeps calm zero", () => {
+    const r = fuse(
+      bundle(
+        "open_meteo",
+        "Open-Meteo",
+        hour({
+          windSpeed: 0,
+          windDirection: null,
+          windGust: 4,
+          fieldMetadata: {
+            windGust: {
+              estimated: false,
+              providerCode: "open_meteo",
+              sourceValidTime: "2026-05-22T09:00:00+08:00",
+            },
+          },
+        }),
+      ),
+    );
+    expect(r.fusedHourly[0]).toMatchObject({ windSpeed: 0, windDirection: null, windGust: null });
+  });
+  it("keeps a single actual model and recognizes wraparound bearings", () => {
+    const a = bundle(
+      "open_meteo",
+      "Open-Meteo",
+      hour({ windSpeed: 4, windGust: 6, windDirection: 359 }),
+      { providerId: "a", modelName: "a" },
+    );
+    const b = bundle(
+      "open_meteo",
+      "Open-Meteo",
+      hour({ windSpeed: 3, windGust: 5, windDirection: 1 }),
+      { providerId: "b", modelName: "b" },
+    );
+    const h = fuse(a, b).fusedHourly[0]!;
+    expect(h.windConflict).toBe(false);
+    expect([
+      [4, 6, 359],
+      [3, 5, 1],
+    ]).toContainEqual([h.windSpeed, h.windGust, h.windDirection]);
+    expect(h.fieldMetadata?.windDirection?.modelName).toBe(h.fieldMetadata?.windSpeed?.modelName);
+  });
+});
 
 describe("weather source fusion", () => {
   it.each([3, 9, 379, 1542, 1620, 1860, 3605])(

@@ -2368,7 +2368,7 @@ function cloudSeaTemperatureDiagnostics(result: ForecastCalculationResult): {
       result.cloudSeaAnalysis.terrainSupport.terrainMode === "high_mountain" ||
       result.terrainAnalysis.terrainProfile.terrainCloudSeaPotential === "high",
     windSpeedMs: current?.windSpeed ?? dailyWeather?.windSpeed,
-    windGustMs: current?.windGust ?? dailyWeather?.windGust,
+    windGustMs: current?.windSpeed != null ? current.windGust : dailyWeather?.windGust,
     humidityPercent: current?.humidity ?? dailyWeather?.humidity,
   });
 

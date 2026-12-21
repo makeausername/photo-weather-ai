@@ -36,8 +36,10 @@ import {
   searchLocations,
   type LookupResult,
 } from "./location-lookup";
+import { momentKey, rememberMoment, selectWeatherHour, type MapMoment } from "./finder-state";
 import { CoordinateForm, InspectPosition, TerrainCheck } from "./position-check";
-import { distanceMeters, distanceLabel, provinces } from "./position-tools";
+import { useNearbyTitle } from "./station-context";
+import { distanceMeters, distanceLabel, provinces, sceneContext } from "./position-tools";
 import { publicApiFetch } from "./api-client";
 import {
   buildForecastRequestPayload,
@@ -49,7 +51,7 @@ import {
   selectedLocationFromSearchResult,
   type SelectedLocation,
 } from "./selected-location";
-import { MountainPanel, useMountain } from "./mountain-panel";
+import { MountainPanel, useMountain, stationTerrain } from "./mountain-panel";
 import { WeatherPanel } from "./weather-panel";
 import { CloudSeaMap } from "./cloud-sea-map";
 import { usePublicSiteSettings } from "./public-site-settings";
@@ -506,6 +508,11 @@ export function FreeWeatherWorkbench({
   }, [date, location, result]);
   const available = Boolean(result && scoreAvailable(result));
   const mountain = useMountain(view === "map" ? location : null, reload);
+  const nearby = useNearbyTitle(view === "map" ? location : null);
+  const title = nearby ?? location?.name;
+  const scene = location
+    ? sceneContext(location, stationTerrain(mountain.terrain?.local), nearby)
+    : undefined;
   const [fieldTime, setFieldTime] = useState<string>();
   const daily =
     view === "map"
@@ -516,7 +523,14 @@ export function FreeWeatherWorkbench({
     view === "map" && daily
       ? (Date.parse(daily.bestWindow.startTime) + Date.parse(daily.bestWindow.endTime)) / 2
       : now;
-  const chosen = rows.findIndex((r) => r.time === fieldTime);
+  const [moments, updateMoments] = useState<ReadonlyMap<string, MapMoment>>(() => new Map());
+  const momentId = location
+    ? momentKey(location.latitudeWgs84, location.longitudeWgs84, date, timezone)
+    : "";
+  const moment = moments.get(momentId);
+  const saveMoment = (patch: MapMoment) =>
+    updateMoments((prev) => rememberMoment(prev, momentId, patch));
+  const chosen = rows.findIndex((r) => r.time === (view === "map" ? moment?.hour : fieldTime));
   const hourIndex =
     chosen >= 0
       ? chosen
@@ -528,7 +542,12 @@ export function FreeWeatherWorkbench({
               : best,
           0,
         );
-  const selectHour = (i: number) => setFieldTime(rows[i]?.time);
+  const selectHour = (i: number) => {
+    const time = rows[i]?.time;
+    if (view === "map") {
+      if (time) saveMoment(selectWeatherHour(time));
+    } else setFieldTime(time);
+  };
   const favored = Boolean(
     location && library.favorites.some((item) => locationKey(item) === locationKey(location)),
   );
@@ -692,7 +711,7 @@ export function FreeWeatherWorkbench({
             candidate
               ? "更换地点，待确认" + candidate.name
               : "更换地点，当前" +
-                location.name +
+                title +
                 (location.originalSource === "local_preset" ? "，示例机位" : "")
           }
           aria-expanded={searchOpen}
@@ -701,7 +720,7 @@ export function FreeWeatherWorkbench({
           <WeatherGlyph name="pin" />
           <span className="ridge-name">
             <strong>
-              <span>{candidate?.name ?? location.name}</span>
+              <span>{candidate?.name ?? title}</span>
               <span className="pw-change-label">⌄</span>
             </strong>
             {candidate ? (
@@ -749,7 +768,7 @@ export function FreeWeatherWorkbench({
       </select>
       {showPosition && (
         <p>
-          {location.name} · WGS84 纬度 {location.latitudeWgs84.toFixed(5)}° 经度{" "}
+          {title} · WGS84 纬度 {location.latitudeWgs84.toFixed(5)}° 经度{" "}
           {location.longitudeWgs84.toFixed(5)}° · {location.coordinateSource}
           {result && (
             <>
@@ -1234,7 +1253,7 @@ export function FreeWeatherWorkbench({
                   <span>
                     <WeatherGlyph name="pin" />
                     <b>
-                      {index + 1}. {item.name}
+                      {index + 1}. {item === location ? title : item.name}
                     </b>
                   </span>
                   <small>
@@ -1256,9 +1275,13 @@ export function FreeWeatherWorkbench({
             </aside>
             <CloudSeaMap
               studio={
-                location && result && mapPanel === "forecast"
+                location && result && scene && mapPanel === "forecast"
                   ? {
                       mountain,
+                      context: scene,
+                      title,
+                      moment,
+                      saveMoment,
                       result,
                       date,
                       rows,
@@ -1282,9 +1305,10 @@ export function FreeWeatherWorkbench({
               }
               relief={candidate ? undefined : mountain.relief}
             >
-              {result && layer === "cloud" && mapPanel === "forecast" && (
+              {result && scene && layer === "cloud" && mapPanel === "forecast" && (
                 <MountainPanel
                   key={date}
+                  context={scene}
                   mountain={mountain}
                   result={result}
                   date={date}
@@ -1305,7 +1329,7 @@ export function FreeWeatherWorkbench({
                 {location && <small>取消后返回 {location.name}</small>}
               </aside>
             ) : result ? (
-              <CloudDetail result={result} date={date} layer={layer} now={now} />
+              <CloudDetail title={title} result={result} date={date} layer={layer} now={now} />
             ) : (
               <aside tabIndex={-1} className="pw-panel pw-map-detail">
                 <h3>{busy ? "正在获取此处预报…" : "选择地点，查看预报"}</h3>
@@ -1426,16 +1450,18 @@ export function FreeWeatherWorkbench({
                 selectedTime={
                   view === "stars"
                     ? skyHour
-                    : view === "weather"
+                    : view === "weather" || view === "map"
                       ? rows[hourIndex]?.time
                       : undefined
                 }
                 onSelectTime={
                   view === "stars"
                     ? (time) => setSkyJump({ time })
-                    : view === "weather"
-                      ? setFieldTime
-                      : undefined
+                    : view === "map"
+                      ? (time) => saveMoment(selectWeatherHour(time))
+                      : view === "weather"
+                        ? setFieldTime
+                        : undefined
                 }
                 config={hourlyColumnVisibility(group)}
                 temperatureLabel="温度"
@@ -1766,12 +1792,14 @@ function StarDetails({
 }
 
 export function CloudDetail({
+  title,
   result,
   date,
   layer,
   now = Date.now(),
 }: {
   readonly now?: number;
+  readonly title?: string;
   readonly result: ForecastCalculationResult;
   readonly date: string;
   readonly layer: "cloud" | "sunset";
@@ -1796,7 +1824,7 @@ export function CloudDetail({
         <WeatherGlyph name="pin" />
         已选地点 · {date}
       </div>
-      <h2>{result.place.name}</h2>
+      <h2>{title ?? result.place.name}</h2>
       <p>{layer === "cloud" ? day?.keyReason : sunsetData?.reason ?? glow?.keyReason}</p>
       <div className="pw-map-score">
         <strong>{n(score)}</strong>

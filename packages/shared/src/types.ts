@@ -234,6 +234,7 @@ export type ForecastQueryInput = {
 };
 
 export type NormalizedHourlyWeather = {
+  readonly windConflict?: boolean;
   readonly time: string;
   readonly temperature: number;
   readonly rawTemperature?: number;
@@ -329,6 +330,8 @@ export type ProfessionalHourlyCloudSeaSignalLevel =
   | "neutral";
 
 export type ProfessionalHourlyDataPoint = {
+  readonly windConflict?: boolean;
+  readonly windSource?: string;
   readonly bodyFeelTemperatureC?: number | null;
   readonly providerElevationMeters?: number;
   readonly windGustMs?: number | null;

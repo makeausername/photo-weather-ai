@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { HourRail, metric } from "./field-timeline";
+import type { MapMoment } from "./finder-state";
 import type { MountainPanel } from "./mountain-panel";
 import type { SelectedLocation } from "./selected-location";
 import { localTime } from "./free-weather-data";
@@ -12,6 +13,9 @@ import "./map-studio.css";
 export type Studio = ComponentProps<typeof MountainPanel> & {
   location: SelectedLocation;
   cloud: boolean;
+  title?: string;
+  moment?: MapMoment;
+  saveMoment: (patch: MapMoment) => void;
 };
 const modes = [
   ["ridge", "山境", "M2 19L10 5L14 12L17 8L23 19ZM7 11L10 13L12 9"],
@@ -180,9 +184,13 @@ export function StationSheet({
         }}
       >
         <span className="atlas-station">
-          <b>{location.name}</b>
+          <b>
+            {studio.title?.endsWith("附近") && studio.title.length > 10
+              ? "…" + studio.title.slice(-9)
+              : studio.title ?? location.name}
+          </b>
           <small>
-            {location.latitudeWgs84.toFixed(4)}° · {location.longitudeWgs84.toFixed(4)}°
+            {location.latitudeWgs84.toFixed(5)}° · {location.longitudeWgs84.toFixed(5)}°
           </small>
         </span>
         <span className="atlas-score">
@@ -212,6 +220,20 @@ export function StationSheet({
             </div>
           </div>
           <Rail studio={studio} field={field} />
+          <p className="atlas-context">
+            <b>
+              {location.sceneLocked
+                ? "已选"
+                : location.dataStatus === "verified"
+                  ? "已核验"
+                  : "参考"}{" "}
+              · {studio.context.label}
+            </b>{" "}
+            {studio.context.tip}
+          </p>
+          {row?.windConflict && (
+            <p className="atlas-wind-note">风况数据有分歧，请复核风速和阵风。</p>
+          )}
           {level === 2 && (
             <div className="atlas-extra">
               <span>
@@ -219,6 +241,12 @@ export function StationSheet({
               </span>
               <span>
                 来风方位 <b>{metric(row?.windDirectionDeg, "°")}</b>
+              </span>
+              <span>
+                阵风 <b>{metric(row?.windGustMs, " m/s", 1)}</b>
+              </span>
+              <span>
+                风况来源 <b>{row?.windSource ?? "—"}</b>
               </span>
               <span>
                 日出 <b>{localTime(astro?.sunrise ?? undefined, tz)}</b>

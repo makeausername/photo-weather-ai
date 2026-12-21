@@ -152,7 +152,7 @@ export function CloudSeaMap({
               : {
                   ...place,
                   sceneLocked: prev?.sceneLocked,
-                  scene: prev ? sceneOf(prev) : undefined,
+                  scene: prev?.sceneLocked ? sceneOf(prev) : undefined,
                 },
           );
       },

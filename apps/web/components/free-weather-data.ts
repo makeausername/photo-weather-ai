@@ -1,3 +1,4 @@
+import { coordinateName, unnamedStation } from "./position-tools";
 import { wgs84ToGcj02 } from "@photo-weather/geo";
 import type { ForecastCalculationResult, ProfessionalHourlyDataPoint } from "@photo-weather/shared";
 import { parseRecentSelectedLocation, type SelectedLocation } from "./selected-location";
@@ -22,6 +23,11 @@ export function parseLocalLibrary(raw: string | null): LocalWeatherLibrary {
                   Math.abs(item.longitudeWgs84) <= 180,
               ),
             )
+            .map((item) => {
+              if (!unnamedStation(item)) return item;
+              const name = coordinateName(item.latitudeWgs84, item.longitudeWgs84);
+              return { ...item, name, displayName: name };
+            })
             .map((item) =>
               item.originalSource === "local_preset"
                 ? presetLocations.find((p) => p.id === item.id) ?? item

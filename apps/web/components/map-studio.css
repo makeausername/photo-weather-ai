@@ -151,6 +151,7 @@
   min-width: 0;
 }
 .atlas-station b {
+  overflow-wrap: anywhere;
   font-size: 19px;
   display: block;
   overflow: hidden;
@@ -318,5 +319,48 @@
       background-color 0.16s,
       color 0.16s,
       transform 0.14s;
+  }
+}
+
+.atlas-context,
+.atlas-wind-note {
+  margin: 0;
+  font-size: 13px;
+  padding: 8px 15px;
+  line-height: 1.6;
+  color: var(--atlas-muted);
+  overflow-wrap: anywhere;
+}
+.atlas-context b {
+  color: var(--atlas-ink);
+  white-space: nowrap;
+  margin-right: 4px;
+}
+.atlas-wind-note {
+  background: #fff0d8;
+  color: #87400e;
+}
+.photo-app .view-map .pw-place b,
+.photo-app .view-map .pw-map-detail h2,
+.atlas-extra span {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 390px) {
+  .atlas-station small {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .atlas-station b {
+    font-size: 16px;
+  }
+  .atlas-extra {
+    column-gap: 6px;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .atlas-context,
+  .atlas-wind-note {
+    font-size: 12px;
+    padding: 6px 10px;
   }
 }

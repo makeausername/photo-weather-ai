@@ -123,9 +123,17 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
           relief20km,
           nearRelief,
         } = region.landscape;
+        // A broad zero-height patch adjacent to sea level is only a shoreline hint.
+        // No arbitrary inland low point should be called a beach.
+        const seaLevelPatch =
+          region.elevationMeters != null &&
+          Math.abs(region.elevationMeters) <= 30 &&
+          grid?.length === 10201 &&
+          grid.filter((h) => h === 0).length >= grid.length * 0.12;
         if (verify)
           return {
             dataset: region.datasetVersion,
+            ...(seaLevelPatch ? { seaLevelPatch: true } : {}),
             elevation: region.elevationMeters,
             low: region.minElevation5km,
             high: region.maxElevation5km,
@@ -144,6 +152,9 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
           columns,
           local: {
             datasetVersion: region.datasetVersion,
+            low: region.minElevation5km,
+            high: region.maxElevation5km,
+            seaLevelPatch,
             elevationMeters: region.elevationMeters,
             valleyBearing,
             ridgeBearing,

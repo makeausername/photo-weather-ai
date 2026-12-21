@@ -1,5 +1,5 @@
 "use client";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef } from "react";
 import { createPhotoDay } from "@photo-weather/astro";
 import type { Studio } from "./map-studio";
 import { bearing, ridgeAt, ridgePaths, projectSky, type Direction } from "./map-geometry";
@@ -14,7 +14,7 @@ function limit(angle: number) {
   return Math.max(-85, Math.min(85, angle));
 }
 export function PhotoFinder({ studio }: { studio: Studio }) {
-  const { result, date, location, mountain, rows, index, select } = studio;
+  const { result, date, location, mountain, rows, index, moment, saveMoment } = studio;
   const id = useId(),
     tz = result.calendarBasis.timezone;
   const local = mountain.terrain?.local,
@@ -29,16 +29,14 @@ export function PhotoFinder({ studio }: { studio: Studio }) {
     [location, elevationMeters, date, tz],
   );
   const astro = result.astroSummaries.find((a) => a.date === date);
-  const [instant, change] = useState<number>();
+  const { instant, mm = 35, grid = true, center, target = "sun" } = moment ?? {};
   const rowTime = Date.parse(rows[index]?.time ?? "");
   const time =
     instant ?? (rowTime >= day.start && rowTime < day.end ? rowTime : day.start + 12 * 3600000);
   const clock = localTime(new Date(time).toISOString(), tz);
   const sky = useMemo(() => day.at(time), [time, day]);
-  const [grid, toggle] = useState(true),
-    [mm, lens] = useState(35);
-  const [center, set] = useState<Direction>();
-  const [target, track] = useState<"sun" | "moon">("sun");
+  const set = (center?: Direction) => saveMoment({ center });
+  const track = (target: "sun" | "moon") => saveMoment({ target });
   const aim = center ?? {
     azimuth: sky[target].azimuth,
     altitude: Math.max(-4, limit(sky[target].altitude)),
@@ -58,11 +56,11 @@ export function PhotoFinder({ studio }: { studio: Studio }) {
           : ["#296a95", "#c6dddf"];
   function go(ms: number) {
     if (ms < day.start || ms >= day.end || !Number.isFinite(ms)) return;
-    change(ms);
+
     const hour = rows.findIndex(
       (r) => ms >= Date.parse(r.time) && ms < Date.parse(r.time) + 3600000,
     );
-    if (hour >= 0) select(hour);
+    saveMoment({ instant: ms, hour: rows[hour]?.time });
   }
   const event = (name: string, value?: string | null) => {
     const ms = Date.parse(value ?? "");
@@ -169,11 +167,16 @@ export function PhotoFinder({ studio }: { studio: Studio }) {
       </div>
       <div className="atlas-tools">
         {[24, 35, 50].map((f) => (
-          <button type="button" key={f} aria-pressed={mm === f} onClick={() => lens(f)}>
+          <button
+            type="button"
+            key={f}
+            aria-pressed={mm === f}
+            onClick={() => saveMoment({ mm: f })}
+          >
             {f} mm
           </button>
         ))}
-        <button type="button" aria-pressed={grid} onClick={() => toggle(!grid)}>
+        <button type="button" aria-pressed={grid} onClick={() => saveMoment({ grid: !grid })}>
           三分线
         </button>
       </div>

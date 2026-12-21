@@ -32,10 +32,11 @@ export function parsePoint(
       throw Error("坐标超出转换范围，请确认顺序或使用 WGS84。");
     ({ latitude, longitude } = gcj02ToWgs84({ latitude, longitude, system: "gcj02" }));
   }
-  const displayName = name.trim() || "坐标位置";
+  const displayName = name.trim() || coordinateName(latitude, longitude);
   return {
     id: "manual:" + latitude.toFixed(6) + "," + longitude.toFixed(6),
     name: displayName,
+    ...(name.trim() ? { customName: true } : {}),
     displayName,
     source: "manual",
     originalSource: "manual",
@@ -44,6 +45,28 @@ export function parsePoint(
     dataStatus: "pending",
     coordinateSource: system === "WGS84" ? "手动输入 · WGS84" : system + " · 近似 WGS84",
   };
+}
+export function coordinateName(lat: number, lon: number) {
+  return "机位 " + lat.toFixed(5) + "," + lon.toFixed(5);
+}
+export function unnamedStation(point: SelectedLocation) {
+  return (
+    !point.customName &&
+    point.source === "manual" &&
+    point.dataStatus !== "verified" &&
+    /^(坐标位置|地图选点 -?[\d.]+,\s*-?[\d.]+|机位 -?[\d.]+,\s*-?[\d.]+)$/.test(point.name)
+  );
+}
+export function nearbyTitle(address?: string) {
+  const label = address
+    ?.replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(中华人民共和国|中国)/, "")
+    .replace(/附近$/, "")
+    .trim();
+  return label && !/^(未知|无|暂无|未找到|undefined|null)$/.test(label)
+    ? label.slice(0, 48) + "附近"
+    : undefined;
 }
 type Coordinates = Pick<SelectedLocation, "latitudeWgs84" | "longitudeWgs84">;
 export function distanceMeters(from: Coordinates, to: Coordinates) {
@@ -61,6 +84,7 @@ export function distanceLabel(from: Coordinates, to: Coordinates) {
 }
 export type TerrainEvidence = {
   dataset: string;
+  seaLevelPatch?: boolean;
   elevation: number;
   low: number;
   high: number;
@@ -115,11 +139,59 @@ export function terrainScene(point: SelectedLocation, data?: TerrainEvidence | n
     data.nearRelief >= 20
   )
     return "valley";
-  if (base !== "general" || span < 400) return base;
+  if (base !== "general") return base;
+  if (data.seaLevelPatch && Math.abs(data.elevation) <= 30 && Math.abs(data.low) <= 5)
+    return "coast";
+  if (span < 400) return base;
   const fraction = (data.elevation - data.low) / span;
   if (fraction >= 0.77 && data.nearRelief >= 24) return "mountain";
   if (fraction <= 0.2 && data.nearRelief >= 15) return "valley";
   return base;
+}
+export function sceneContext(point: SelectedLocation, data?: TerrainEvidence, nearby?: string) {
+  const base = sceneOf(point);
+  // Strip administrative prefixes before using a nearby address as a scene hint:
+  // 山西省 or 山东省 alone says nothing about being on a summit.
+  const subjectName = nearby?.replace(/附近$/, "").replace(/^.*[省市区县旗]/, "");
+  const hint = subjectName && unnamedStation(point) ? inferScene(subjectName) : "general";
+  const scene = terrainScene(
+    !point.sceneLocked && base === "general" && hint !== "general"
+      ? { ...point, scene: hint }
+      : point,
+    data,
+  );
+  const flat = scene === "general" && !point.sceneLocked && !!data && data.high - data.low <= 120;
+  const label = flat ? "平缓地形" : scenes[scene];
+  const valley = ["valley", "mountain", "terrace", "snow"].includes(scene);
+  const subject = valley
+    ? "谷地"
+    : scene === "coast"
+      ? "岸线周边"
+      : scene === "lake"
+        ? "水域周边"
+        : scene === "city" || scene === "night"
+          ? "城区"
+          : "周边";
+  const tips: Partial<Record<PhotoScene, string>> = {
+    coast: "核对海平线、海雾与潮位。低云不能直接判定海雾。",
+    lake: "核对水岸位置、倒影风速和水面能见度。",
+    city: "留意能见度与楼宇遮挡，地形无法确认楼层视野。",
+    night: "留意亮灯时段与城市光污染，核对楼顶和楼宇遮挡。",
+    heritage: "核对建筑朝向、院墙和开放时段。",
+    snow: "区分机位和雪峰高度，核对峰顶云量与日照方向。",
+    terrace: "核对田埂和灌水状态，留意反光方向。",
+    valley: "注意周边山体对晨昏光线的遮挡。",
+    mountain: "比较机位与估算云顶高度，核对山脊遮挡。",
+  };
+  return {
+    scene,
+    label,
+    subject,
+    valley,
+    tip:
+      tips[scene] ??
+      (flat ? "留意近地雾、能见度和地平线遮挡。" : "按周边低点估算云层，拍摄场景可手动指定。"),
+  };
 }
 export function terrainAdvice(
   { low, high, elevation, nearRelief, rays }: TerrainEvidence,

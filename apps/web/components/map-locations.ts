@@ -19,7 +19,7 @@ export function locationFromMap(
 ): SelectedLocation {
   const normalized = { ...point, longitude: ((((point.longitude + 180) % 360) + 360) % 360) - 180 };
   const wgs = provider === "amap" ? gcj02ToWgs84({ ...normalized, system: "gcj02" }) : normalized;
-  const name = `地图选点 ${wgs.latitude.toFixed(3)}, ${wgs.longitude.toFixed(3)}`;
+  const name = `地图选点 ${wgs.latitude.toFixed(5)}, ${wgs.longitude.toFixed(5)}`;
   return {
     id: `map:${wgs.latitude.toFixed(5)},${wgs.longitude.toFixed(5)}`,
     name,

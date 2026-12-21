@@ -13,6 +13,7 @@ export type SelectedLocationSource = "local_photo_spot" | "amap" | "manual" | "b
 
 export type SelectedLocation = {
   readonly sceneLocked?: boolean;
+  readonly customName?:boolean;
   readonly scene?: PhotoScene;
   readonly id: string;
   readonly name: string;

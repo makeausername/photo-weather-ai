@@ -256,6 +256,12 @@ export function WeatherPanel({
           高云 {metric(row.cloudHighPercent, "%")} · 中云 {metric(row.cloudMidPercent, "%")} ·
           相对湿度 {metric(row.relativeHumidityPercent, "%")}
         </p>
+        {wind && (
+          <p className="field-note">
+            风况来源 {row.windSource ?? "—"} · 阵风 {metric(row.windGustMs, " m/s", 1)}
+            {row.windConflict ? " · 风况数据有分歧，请复核。" : ""}
+          </p>
+        )}
         <small>云量越高颜色越深，斜纹为缺测。山景为示意。</small>
       </div>
     </section>
