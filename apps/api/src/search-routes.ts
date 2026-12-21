@@ -1,10 +1,13 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { DatabaseClient } from "@photo-weather/db";
-import { validateCoordinates } from "@photo-weather/geo";
+import { recordUsage } from "./map-services.js";
+import type { MapMetric } from "@photo-weather/shared";
+import { TiandituProvider } from "./tianditu.js";
+import { AmapProvider, OpenMeteoGeoProvider, validateCoordinates } from "@photo-weather/geo";
 import type { GeoPlaceResult, GeoProvider } from "@photo-weather/geo";
 import { z } from "zod";
 
-type PublicPlaceSearchSource = "amap" | "mock" | "open_meteo";
+type PublicPlaceSearchSource = "tianditu" | "amap" | "mock" | "open_meteo";
 
 export const publicPlaceSearchUnavailableMessage =
   "地点搜索暂时不可用，请稍后重试，或直接输入地点名称与 WGS84 坐标。";
@@ -169,32 +172,6 @@ function sendZodError(reply: FastifyReply, error: z.ZodError): FastifyReply {
   });
 }
 
-function isUnsafePublicErrorMessage(message: string): boolean {
-  return [
-    /prisma/i,
-    /database/i,
-    /findMany\(/i,
-    /require[A-Z]\w*Delegate/i,
-    /Can't reach database server/i,
-    /127\.0\.0\.1:15432/i,
-    /P1001/i,
-    /:\d+:\d+/,
-    /[A-Z]:\\/,
-    /\.ts:\d+/,
-    /\bat\s+/,
-  ].some((pattern) => pattern.test(message));
-}
-
-function publicSearchErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message.trim() : "";
-  const errorName = error instanceof Error ? error.name : "";
-  if (!message || isUnsafePublicErrorMessage(`${errorName}\n${message}`)) {
-    return publicPlaceSearchUnavailableMessage;
-  }
-
-  return message;
-}
-
 function assertCoordinatePair(input: {
   readonly latitudeGcj02: number;
   readonly longitudeGcj02: number;
@@ -238,8 +215,7 @@ function providerToSearchResult(place: GeoPlaceResult): PublicPlaceSearchResult 
     province: place.province ?? null,
     city: place.city ?? null,
     district: place.district ?? null,
-    source:
-      place.source === "open_meteo" ? "open_meteo" : place.source === "mock" ? "mock" : "amap",
+    source: place.source === "manual" ? "mock" : place.source,
     locationType: place.locationType ?? "scenic_area",
     latitudeGcj02: place.latitudeGcj02,
     longitudeGcj02: place.longitudeGcj02,
@@ -317,22 +293,19 @@ export function registerSearchRoutes(app: FastifyInstance, options: SearchRoutes
       return sendZodError(reply, parsedQuery.error);
     }
 
-    const cacheKey = reverseGeocodeCacheKey(parsedQuery.data);
-    const cached = readCachedValue(reverseGeocodeCache, cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const provider = options.resolveReverseGeocodeProvider
-      ? await options.resolveReverseGeocodeProvider()
-      : null;
-    if (!provider) {
-      return {
-        available: false,
-      } satisfies PublicReverseGeocodeResult;
-    }
-
+    let metric: MapMetric | undefined;
     try {
+      const provider = await options.resolveReverseGeocodeProvider?.();
+      if (!provider) return { available: false };
+      metric =
+        provider instanceof AmapProvider
+          ? "amapReverse"
+          : provider instanceof TiandituProvider
+            ? "tdtReverse"
+            : undefined;
+      const cacheKey = reverseGeocodeCacheKey(parsedQuery.data);
+      const cached = metric ? undefined : readCachedValue(reverseGeocodeCache, cacheKey);
+      if (cached) return cached;
       const result = await provider.reverseGeocode(
         {
           latitude: parsedQuery.data.lat,
@@ -343,10 +316,12 @@ export function registerSearchRoutes(app: FastifyInstance, options: SearchRoutes
       );
 
       const response = providerToReverseGeocodeResult(result.place, result.formattedAddress);
-      writeCachedValue(reverseGeocodeCache, cacheKey, response, cacheTtlMs, cacheMaxEntries);
+      if (metric) await recordUsage(options.dbClient, metric, 1, 0);
+      else writeCachedValue(reverseGeocodeCache, cacheKey, response, cacheTtlMs, cacheMaxEntries);
       return response;
-    } catch (error) {
-      request.log.warn({ err: error }, "Public reverse geocode unavailable");
+    } catch {
+      if (metric) await recordUsage(options.dbClient, metric, 1, 1);
+      request.log.warn("Public reverse geocode unavailable");
       return {
         available: false,
       } satisfies PublicReverseGeocodeResult;
@@ -360,14 +335,22 @@ export function registerSearchRoutes(app: FastifyInstance, options: SearchRoutes
     }
 
     const query = parsedQuery.data.q;
-    const cacheKey = searchPlacesCacheKey(query);
-    const cached = readCachedValue(placesCache, cacheKey);
-    if (cached) {
-      return cached;
-    }
-
+    let metric: MapMetric | undefined;
     try {
       const geoProvider = await options.resolveGeoProvider();
+      const restricted =
+        geoProvider instanceof AmapProvider || geoProvider instanceof TiandituProvider;
+      const cacheKey = searchPlacesCacheKey(query);
+      const cached = restricted ? undefined : readCachedValue(placesCache, cacheKey);
+      if (cached) return cached;
+      metric =
+        geoProvider instanceof AmapProvider
+          ? "amapSearch"
+          : geoProvider instanceof TiandituProvider
+            ? "tdtSearch"
+            : geoProvider instanceof OpenMeteoGeoProvider && query.length >= 2
+              ? "openSearch"
+              : undefined;
       const providerResults = await geoProvider.searchPlace(query, {
         countryCode: "CN",
         locale: "zh-CN",
@@ -379,13 +362,16 @@ export function registerSearchRoutes(app: FastifyInstance, options: SearchRoutes
         query,
         results,
       };
-      writeCachedValue(placesCache, cacheKey, response, cacheTtlMs, cacheMaxEntries);
+      if (metric) await recordUsage(options.dbClient, metric, 1, 0);
+      if (!restricted)
+        writeCachedValue(placesCache, cacheKey, response, cacheTtlMs, cacheMaxEntries);
       return response;
-    } catch (error) {
-      request.log.error({ err: error, query }, "Public place search failed");
+    } catch {
+      if (metric) await recordUsage(options.dbClient, metric, 1, 1);
+      request.log.warn("Public place search failed");
       return reply.status(503).send({
         error: "place_search_unavailable",
-        message: publicSearchErrorMessage(error),
+        message: publicPlaceSearchUnavailableMessage,
       });
     }
   });

@@ -2,6 +2,28 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model MapServiceConfig {
+  id Int @id
+  revision Int
+  basemap String
+  search String
+  browserKey String?
+  serverKey String?
+  attribution String
+  warning Int
+  quotas Json
+  @@map("map_service_config")
+}
+
+model MapUsageDay {
+  day String
+  metric String
+  calls Int @default(0)
+  failures Int @default(0)
+  @@id([day, metric])
+  @@map("map_usage_days")
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")

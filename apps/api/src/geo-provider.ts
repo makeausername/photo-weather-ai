@@ -1,3 +1,5 @@
+import { TiandituProvider } from "./tianditu.js";
+import { mapSettings } from "./map-services.js";
 import { getRuntimeProviderConfig } from "@photo-weather/db";
 import type { DatabaseClient, JsonValue, ProviderConfigRecord } from "@photo-weather/db";
 import { AmapProvider, OpenMeteoGeoProvider } from "@photo-weather/geo";
@@ -172,7 +174,22 @@ export async function resolveGeoProvider(
     return options.geoProvider;
   }
 
-  return new OpenMeteoGeoProvider();
+  const { search, serverKey } = await mapSettings(options.dbClient);
+  if (search === "open_meteo") return new OpenMeteoGeoProvider();
+  if (search === "tianditu" && serverKey) return new TiandituProvider(serverKey);
+  if (search === "amap") {
+    const config = await readRuntimeAmapConfig(options);
+    if (config.providerEnabled && config.realModeEnabled && config.apiKey) {
+      return new AmapProvider({
+        enabled: true,
+        apiKey: config.apiKey,
+        timeoutMs: config.timeoutMs,
+        retryCount: 0,
+        fetcher: (url, init) => fetch(url, { ...init, redirect: "error", cache: "no-store" }),
+      });
+    }
+  }
+  throw Error("地点搜索未启用，请使用坐标查询。");
 }
 
 export async function resolveReverseGeocodeProvider(
@@ -182,7 +199,8 @@ export async function resolveReverseGeocodeProvider(
     return options.geoProvider;
   }
 
-  return null;
+  const provider = await resolveGeoProvider(options);
+  return provider instanceof OpenMeteoGeoProvider ? null : provider;
 }
 
 export async function createRealAmapProvider(
@@ -195,6 +213,7 @@ export async function createRealAmapProvider(
     apiKey: config.apiKey,
     baseUrl: config.baseUrl,
     timeoutMs: config.timeoutMs,
-    retryCount: config.retryCount,
+    retryCount: 0,
+    fetcher: (url, init) => fetch(url, { ...init, redirect: "error", cache: "no-store" }),
   });
 }

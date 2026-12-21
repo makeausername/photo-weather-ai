@@ -12,7 +12,7 @@ export const adminNavigation = [
   { href: "/admin/providers/weather", label: "天气数据", icon: "cloud", short: "天气" },
   { href: "/admin/terrain", label: "地形数据", icon: "mountain", short: "地形" },
   { href: "/admin/monitor", label: "服务监控", icon: "monitor", short: "监控" },
-  { href: "/admin/providers/geo", label: "高德地图", icon: "map", short: "地图" },
+  { href: "/admin/providers/geo", label: "地图服务", icon: "map", short: "地图" },
   { href: "/admin/calibration", label: "预报校准", icon: "chart", short: "校准" },
   { href: "/admin/audit", label: "操作日志", icon: "log", short: "日志" },
   { href: "/admin/settings", label: "网站设置", icon: "settings", short: "设置" },

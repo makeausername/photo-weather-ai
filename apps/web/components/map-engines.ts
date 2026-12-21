@@ -1,4 +1,4 @@
-import type { PublicMapConfig } from "../lib/map-config";
+import { tiandituTiles, type PublicMapConfig } from "../lib/map-config";
 import type { CircleMarker, LeafletMouseEvent } from "leaflet";
 import type { SelectedLocation } from "./selected-location";
 import { groupNearbyPins, locationFromMap, mapPoint } from "./map-locations";
@@ -23,6 +23,7 @@ type Events = {
   candidate(place: SelectedLocation): void;
   group(places: readonly SelectedLocation[]): void;
   status(error: string): void;
+  tile?(failed: boolean): void;
 };
 
 function pinContent(number: string, active: boolean, title: string, score?: number) {
@@ -63,21 +64,40 @@ export async function createOsmMap(
   credit.textContent = config.tileAttribution;
   credit.target = "_blank";
   credit.rel = "noopener noreferrer";
-  const tiles = L.tileLayer(config.tileUrl, {
-    attribution: credit.outerHTML,
-    maxZoom: 19,
-    keepBuffer: 1,
-  }).addTo(map);
-  let failed = false;
-  tiles.on("loading", () => {
-    failed = false;
-  });
-  tiles.on("tileerror", () => {
-    failed = true;
-    events.status("部分底图未加载，可重试或切换底图。");
-  });
-  tiles.on("load", () => {
-    if (!failed) events.status("");
+  const tdt = config.provider === "tianditu";
+  const failedLayers = new Set<number>();
+  const sources = tdt
+    ? [tiandituTiles("vec", config.tdtKey!), tiandituTiles("cva", config.tdtKey!)]
+    : [config.tileUrl];
+  sources.forEach((url, index) => {
+    const layer = L.tileLayer(url, {
+      attribution: index === 0 ? credit.outerHTML : undefined,
+      maxZoom: tdt ? 18 : 19,
+      keepBuffer: 1,
+      ...(tdt
+        ? {
+            subdomains: "01234567",
+            updateWhenIdle: true,
+            referrerPolicy: "strict-origin-when-cross-origin" as const,
+          }
+        : {}),
+      ...(index === 1 ? { pane: "overlayPane", zIndex: 3 } : {}),
+    });
+    layer.on("loading", () => {
+      failedLayers.delete(index);
+    });
+    layer.on("tileerror", () => {
+      failedLayers.add(index);
+      if (tdt) events.tile?.(true);
+      events.status("部分底图或注记未加载，请重试或使用坐标查询。");
+    });
+    layer.on("tileload", () => {
+      if (tdt) events.tile?.(false);
+    });
+    layer.on("load", () => {
+      if (!failedLayers.size) events.status("");
+    });
+    layer.addTo(map);
   });
   const pins = L.layerGroup().addTo(map);
   let places: readonly SelectedLocation[] = [];
@@ -95,7 +115,9 @@ export async function createOsmMap(
         (p) => selected && locationKey(p) === locationKey(selected),
       );
       const center = map.containerPointToLatLng([group.x, group.y]);
-      const names = group.members.map((p) => p.name).join("、");
+      const names = group.members
+        .map((p) => (p.originalSource === "amap" ? "所选机位" : p.name))
+        .join("、");
       const marker = L.marker(center, {
         title: names,
         alt: `选择${names}`,
@@ -132,7 +154,10 @@ export async function createOsmMap(
       weight: 3,
     }).addTo(map);
     events.candidate(
-      locationFromMap({ latitude: event.latlng.lat, longitude: event.latlng.lng }, "osm"),
+      locationFromMap(
+        { latitude: event.latlng.lat, longitude: event.latlng.lng },
+        tdt ? "tianditu" : "osm",
+      ),
     );
   });
   const focus = () => {
@@ -290,7 +315,9 @@ export async function createAmap(
       return { x: px.x, y: px.y };
     })) {
       const first = group.members[0]!;
-      const names = group.members.map((p) => p.name).join("、");
+      const names = group.members
+        .map((p) => (p.originalSource === "tianditu" ? "所选机位" : p.name))
+        .join("、");
       const active = group.members.some(
         (p) => selected && locationKey(p) === locationKey(selected),
       );

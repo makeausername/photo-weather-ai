@@ -28,6 +28,7 @@ import { registerForecastRoutes } from "./forecast-routes.js";
 import { resolveGeoProvider, resolveReverseGeocodeProvider } from "./geo-provider.js";
 import { registerPaymentRoutes } from "./payment-routes.js";
 import { registerSearchRoutes } from "./search-routes.js";
+import { registerMapAdmin } from "./map-admin.js";
 import { registerMapRoutes } from "./map-routes.js";
 import { registerPublicSiteRoutes } from "./public-site-routes.js";
 import { registerSupportRoutes } from "./support-routes.js";
@@ -90,6 +91,7 @@ type PublicRateLimitDecision =
 
 const publicRateLimitedRoutes = new Set([
   "POST /support/events",
+  "POST /maps/usage",
   "GET /support/codes",
   "POST /auth/login",
   "POST /auth/login/sms/send-code",
@@ -580,6 +582,7 @@ export function buildApiServer(options: ApiServerOptions = {}) {
     astroServiceClient: options.astroServiceClient,
     env,
   });
+  registerMapAdmin(app, { dbClient: options.dbClient, env, authConfig });
   registerMapRoutes(app, { dbClient: options.dbClient, env });
   registerPublicSiteRoutes(app, options.dbClient);
   registerSupportRoutes(app, { dbClient: options.dbClient, authConfig });

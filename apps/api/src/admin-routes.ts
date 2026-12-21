@@ -21,7 +21,10 @@ import type {
   JsonValue,
   ProviderType,
 } from "@photo-weather/db";
-import { MockGeoProvider } from "@photo-weather/geo";
+import { recordUsage } from "./map-services.js";
+import { AmapProvider, MockGeoProvider, OpenMeteoGeoProvider } from "@photo-weather/geo";
+import { TiandituProvider } from "./tianditu.js";
+import type { MapMetric } from "@photo-weather/shared";
 import type { GeoProvider } from "@photo-weather/geo";
 import {
   buildCalibrationLocationKey,
@@ -1717,6 +1720,7 @@ export function registerAdminRoutes(app: FastifyInstance, options: AdminRoutesOp
             locale: "zh-CN",
             limit: 1,
           });
+          await recordUsage(client, "amapSearch", 1, 0);
           const latencyMs = Date.now() - startedAt;
 
           return {
@@ -1743,6 +1747,7 @@ export function registerAdminRoutes(app: FastifyInstance, options: AdminRoutesOp
               : null,
           };
         } catch (error) {
+          await recordUsage(client, "amapSearch", 1, 1);
           return sendProviderTestFailure(reply, {
             providerType: request.params.providerType,
             providerCode: request.params.providerCode,
@@ -2488,20 +2493,28 @@ export function registerAdminRoutes(app: FastifyInstance, options: AdminRoutesOp
       return sendZodError(reply, parsedQuery.error);
     }
 
+    let metric: MapMetric | undefined;
     try {
       const provider = await resolveAdminGeoProvider();
+      metric = provider instanceof AmapProvider ? "amapSearch"
+        : provider instanceof TiandituProvider ? "tdtSearch"
+        : provider instanceof OpenMeteoGeoProvider && parsedQuery.data.q.trim().length >= 2 ? "openSearch"
+        : undefined;
       const results = await provider.searchPlace(parsedQuery.data.q, {
         countryCode: "CN",
         locale: "zh-CN",
         limit: 8,
       });
-
+      if (metric) await recordUsage(client, metric, 1, 0);
+      const source = metric === "amapSearch" ? "amap" : metric === "tdtSearch" ? "tianditu"
+        : provider instanceof OpenMeteoGeoProvider ? "open_meteo" : "mock";
       return {
-        provider: results[0]?.source ?? "mock",
-        results,
+        provider: results[0]?.source ?? source,
+        results: results.map(({ raw: _raw, ...place }) => place),
       };
-    } catch (error) {
-      return sendError(reply, 503, "geo_search_unavailable", (error as Error).message);
+    } catch {
+      if (metric) await recordUsage(client, metric, 1, 1);
+      return sendError(reply, 503, "geo_search_unavailable", "地点搜索暂不可用，请检查密钥和配额。");
     }
   });
 

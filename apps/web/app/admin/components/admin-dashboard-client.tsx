@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { AdminOperations } from "@photo-weather/shared";
+import { mapProviderNames, type MapReport, type AdminOperations } from "@photo-weather/shared";
 import type { AdminAuditLog, SafeProviderConfig } from "../admin-api";
 import { useAdminHref, useAdminRequest } from "./admin-data-context";
 import { AdminIcon, type AdminIconName } from "./admin-icon";
@@ -103,6 +103,7 @@ type Config = {
   providers?: SafeProviderConfig[];
   logs?: AdminAuditLog[];
   observations?: number;
+  maps?: MapReport;
 };
 export function AdminDashboardClient() {
   const href = useAdminHref(),
@@ -121,9 +122,11 @@ export function AdminDashboardClient() {
         "/admin/calibration/overview",
         options,
       ),
-    ]).then(([settings, providers, audit, calibration]) => {
+      request<MapReport>("/admin/map-services", options),
+    ]).then(([settings, providers, audit, calibration, maps]) => {
       if (!controller.signal.aborted)
         save({
+          maps: maps.status === "fulfilled" && maps.value?.config ? maps.value : undefined,
           connected: settings.status === "fulfilled",
           providers: providers.status === "fulfilled" ? providers.value.providers : undefined,
           logs: audit.status === "fulfilled" ? audit.value.logs : undefined,
@@ -136,6 +139,11 @@ export function AdminDashboardClient() {
     return () => controller.abort();
   }, [request]);
   const day = data ? lastDay(data) : [];
+  const maps = config?.maps;
+  const alerts = maps?.usage.filter((item) => item.alert !== "ok").length ?? 0;
+  const mapInfo = maps
+    ? `底图 ${mapProviderNames[maps.config.basemap]} · 搜索 ${mapProviderNames[maps.config.search]}`
+    : "查看底图与地点搜索";
   const weather = config?.providers?.filter(
     (p) => p.providerType === "weather" && ["qweather", "open_meteo"].includes(p.providerCode),
   );
@@ -237,7 +245,7 @@ export function AdminDashboardClient() {
             [
               ["qweather", "和风天气", "实况与预警", "cloud"],
               ["open_meteo", "Open-Meteo", "多模型天气与海拔数据", "monitor"],
-              ["amap", "高德地图", "地图底图与地点搜索", "map"],
+              ["maps", "地图服务", mapInfo, "map"],
             ] as const
           ).map(([code, label, note, icon]) => {
             const p = config?.providers?.find((p) => p.providerCode === code);
@@ -245,7 +253,7 @@ export function AdminDashboardClient() {
               <Link
                 key={code}
                 className="ops-row"
-                href={href("/admin/providers/" + (code === "amap" ? "geo" : "weather"))}
+                href={href("/admin/providers/" + (code === "maps" ? "geo" : "weather"))}
               >
                 <i>
                   <AdminIcon name={icon} />
@@ -254,9 +262,21 @@ export function AdminDashboardClient() {
                   <strong>{label}</strong>
                   <small>{note}</small>
                 </span>
-                <em data-on={p?.enabled}>
-                  {!config?.providers ? "未读取" : !p ? "未配置" : p.enabled ? "已启用" : "未启用"}
-                </em>
+                {code === "maps" ? (
+                  <em data-on={!!maps && !alerts}>
+                    {alerts ? alerts + " 项预警" : maps ? "查看用量" : "未读取"}
+                  </em>
+                ) : (
+                  <em data-on={p?.enabled}>
+                    {!config?.providers
+                      ? "未读取"
+                      : !p
+                        ? "未配置"
+                        : p.enabled
+                          ? "已启用"
+                          : "未启用"}
+                  </em>
+                )}
                 <AdminIcon name="chevron" />
               </Link>
             );

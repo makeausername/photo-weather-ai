@@ -89,8 +89,23 @@ export function rememberForecastHorizon(
 
 type SelectedLocationStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
+// Keep the selected position, never copy a geocoder record into persistent storage.
+export function coordinateOnly(item: SelectedLocation): SelectedLocation {
+  if (item.source === "browser_geolocation") {
+    return selectedLocationFromBrowserGeolocation(item);
+  }
+  if (item.source !== "amap" && item.originalSource !== "amap" && item.originalSource !== "tianditu") return item;
+  const pair = item.latitudeWgs84.toFixed(5) + "," + item.longitudeWgs84.toFixed(5);
+  const name = "机位 " + pair;
+  return {
+    id: "point:" + pair, source: "manual", originalSource: "manual", name, displayName: name,
+    latitudeWgs84: item.latitudeWgs84, longitudeWgs84: item.longitudeWgs84,
+    coordinateSource: "已选机位 · WGS84", dataStatus: "pending",
+  };
+}
+
 export function serializeRecentSelectedLocation(location: SelectedLocation): string {
-  return JSON.stringify(location);
+  return JSON.stringify(coordinateOnly(location));
 }
 
 export function parseRecentSelectedLocation(
@@ -126,7 +141,7 @@ export function parseRecentSelectedLocation(
       return null;
     }
 
-    return candidate as SelectedLocation;
+    return coordinateOnly(candidate as SelectedLocation);
   } catch {
     return null;
   }
@@ -234,7 +249,7 @@ export function selectedLocationFromSearchResult(result: SearchResultLike): Sele
     scenicArea: result.address ?? (area || undefined),
     dataStatus: result.isVerified ? "verified" : "pending",
     coordinateSource:
-      result.source === "open_meteo"
+      result.source === "tianditu" ? "天地图 · CGCS2000 近似 WGS84" : result.source === "open_meteo"
         ? "Open-Meteo 地点坐标"
         : result.source === "mock"
           ? "示例地点"

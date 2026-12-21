@@ -74,7 +74,7 @@ describe("admin provider module source", () => {
   });
 
   it("keeps existing modules alongside monitoring and terrain and retires unused provider routes", () => {
-    for (const label of ["运行总览", "天气数据", "地形数据", "服务监控", "高德地图", "网站设置", "预报校准", "操作日志"]) expect(adminShellSource).toContain(`label: "${label}"`);
+    for (const label of ["运行总览", "天气数据", "地形数据", "服务监控", "地图服务", "网站设置", "预报校准", "操作日志"]) expect(adminShellSource).toContain(`label: "${label}"`);
     for (const label of ["用户管理", "订单管理", "套餐定价", "支付收款"]) expect(adminShellSource).not.toContain(`label: "${label}"`);
     for (const route of ["billing", "notification", "captcha", "storage", "cdn"]) expect(readProviderPage(route)).toContain('redirect("/admin")');
   });
@@ -97,8 +97,8 @@ describe("admin provider module source", () => {
     const modulePages = [
       {
         route: "geo",
-        title: 'title="高德地图"',
-        description: "配置地图底图、地点搜索和坐标服务。",
+        title: 'title="地图服务"',
+        description: "分别选择底图和地点搜索，查看调用量与额度预警。",
         providerType: 'providerType="geo"',
       },
       {

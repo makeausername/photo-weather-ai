@@ -17,7 +17,7 @@ export function SiteFooter() {
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
           Open-Meteo
         </a>{" "}
-        · 地名：GeoNames
+        · Open-Meteo 地名来源为 GeoNames
       </span>
       <nav aria-label="网站说明">
         <SupportEntry placement="footer" />

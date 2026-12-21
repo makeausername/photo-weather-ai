@@ -25,11 +25,9 @@ export function parseLocalLibrary(raw: string | null): LocalWeatherLibrary {
             .map((item) =>
               item.originalSource === "local_preset"
                 ? presetLocations.find((p) => p.id === item.id) ?? item
-                : item.originalSource === "amap" && item.source === "amap"
-                  ? { ...item, coordinateSource: "高德地图" }
-                  : item.originalSource === "open_meteo" && item.elevationSource === "manual"
-                    ? { ...item, elevationSource: "provider_metadata" as const }
-                    : item,
+                : item.originalSource === "open_meteo" && item.elevationSource === "manual"
+                  ? { ...item, elevationSource: "provider_metadata" as const }
+                  : item,
             )
         : [];
     return { recent: valid(value?.recent), favorites: valid(value?.favorites) };

@@ -2,7 +2,7 @@
 
 ## 全国机位地形
 
-高德地图保持不变。按[全国地形导入和验收](docs/national-terrain.md)先执行 `bash scripts/national-dem.sh plan` 估算空间，支持离线试算、切换与回退。天地图的接口、免费授权范围和待确认项见[替代方案评估](docs/tianditu-evaluation.md)。
+后台可独立选择高德或天地图底图、地点搜索服务并设置用量预警，详见[地图服务配置和验收](docs/map-services.md)。按[全国地形导入和验收](docs/national-terrain.md)先执行 `bash scripts/national-dem.sh plan` 估算空间，支持离线试算、切换与回退。天地图的免费授权范围和待确认项见[替代方案评估](docs/tianditu-evaluation.md)。
 
 ## 同一台服务器运行多个网站
 

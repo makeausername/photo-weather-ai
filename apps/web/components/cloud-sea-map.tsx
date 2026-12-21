@@ -4,8 +4,34 @@ import { useEffect, useRef, useState } from "react";
 import type { PublicMapConfig } from "../lib/map-config";
 import { createAmap, createOsmMap, type MapEngine, type Relief } from "./map-engines";
 import type { SelectedLocation } from "./selected-location";
-import { publicApiFetch } from "./api-client";
+import { apiBaseUrl, publicApiFetch } from "./api-client";
 import { locationKey } from "./free-weather-data";
+
+function NearbyPlace({ point }: { point: SelectedLocation }) {
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function lookup() {
+    setBusy(true);
+    try {
+      const info = await publicApiFetch<{ available: boolean; address?: string; name?: string }>(
+        "/search/reverse-geocode?lat=" + point.latitudeWgs84 + "&lng=" + point.longitudeWgs84,
+        { cache: "no-store" },
+      );
+      setLabel((info.available && (info.address || info.name)) || "暂无附近地名，仍可查询预报");
+    } catch {
+      setLabel("地名查询失败，仍可查询预报");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return label ? (
+    <div style={{ overflowWrap: "anywhere", flexBasis: "100%" }}>{label}</div>
+  ) : (
+    <button type="button" disabled={busy} onClick={() => void lookup()}>
+      {busy ? "查询中…" : "查询附近地名"}
+    </button>
+  );
+}
 
 export function CloudSeaMap({
   places,
@@ -55,7 +81,12 @@ export function CloudSeaMap({
   }, [retry]);
   useEffect(() => {
     if (!container.current || !config) return;
-    if (provider === "amap" && !config.amapKey) {
+    if (provider === "off") {
+      setLoading(false);
+      setError("底图已关闭，可使用地点搜索或手动输入坐标。");
+      return;
+    }
+    if ((provider === "tianditu" && !config.tdtKey) || (provider === "amap" && !config.amapKey)) {
       setLoading(false);
       setError("地图暂未配置，仍可从地点列表查询预报。");
       return;
@@ -68,7 +99,30 @@ export function CloudSeaMap({
     setGroup([]);
     setCandidate(null);
     engine.current?.clearCandidate();
+    let calls = 0,
+      failures = 0,
+      timer: number | undefined;
+    const flush = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      if (!config.ticket || !calls) return;
+      void fetch(apiBaseUrl + "/maps/usage", {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket: config.ticket, calls, failures }),
+      }).catch(() => {});
+    };
+    const count = (failed: boolean) => {
+      if (disposed || !config.ticket) return;
+      calls++;
+      if (failed) failures++;
+      if (provider === "amap" || calls % 128 === 0) flush();
+      else timer ??= window.setTimeout(flush, 1800);
+    };
+    window.addEventListener("pagehide", flush);
     const events = {
+      tile: count,
       select: (place: SelectedLocation) => {
         setGroup([]);
         setCandidate(null);
@@ -95,6 +149,7 @@ export function CloudSeaMap({
           map.destroy();
           return;
         }
+        if (provider === "amap") count(false);
         instance = map;
         engine.current = map;
         map.update(latest.current.places, latest.current.selected);
@@ -109,10 +164,13 @@ export function CloudSeaMap({
       .catch(() => {
         if (!disposed) {
           setLoading(false);
+          if (provider === "amap") count(true);
           setError("底图加载失败，请稍后重试；仍可从地点列表查询预报。");
         }
       });
     return () => {
+      window.removeEventListener("pagehide", flush);
+      if (timer !== undefined) flush();
       disposed = true;
       observer?.disconnect();
       instance?.destroy();
@@ -190,13 +248,16 @@ export function CloudSeaMap({
       </div>
       {candidate && (
         <div className="pw-map-selection" role="status">
-          <div>
+          <div style={{ flexBasis: "100%" }}>
             <b>已选地图位置</b>
             <small>
               纬度 {candidate.latitudeWgs84.toFixed(5)}° / 经度{" "}
               {candidate.longitudeWgs84.toFixed(5)}° · WGS84
             </small>
           </div>
+          {(config?.search === "amap" || config?.search === "tianditu") && (
+            <NearbyPlace key={candidate.id} point={candidate} />
+          )}
           <button
             type="button"
             className="pw-mainbutton"
@@ -246,7 +307,11 @@ export function CloudSeaMap({
             ? "地理底图"
             : provider === "amap"
               ? "高德地图 · 地理底图"
-              : "OpenStreetMap · 本地预览"}
+              : provider === "tianditu"
+                ? "天地图 · 地理底图"
+                : provider === "off"
+                  ? "底图关闭"
+                  : "OpenStreetMap · 本地预览"}
         </span>
         <span>
           {visible && relief

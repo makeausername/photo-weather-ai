@@ -29,7 +29,7 @@ describe("free admin workspace", () => {
   it("selects the map module independently from weather", () => {
     const html = renderToStaticMarkup(
       React.createElement(AdminShell, {
-        title: "高德地图",
+        title: "地图服务",
         description: "地图配置",
         children: null,
       }),

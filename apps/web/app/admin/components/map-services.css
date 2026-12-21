@@ -1,0 +1,211 @@
+.map-switch {
+  --pine: #174c3f;
+  --mist: #e1eee8;
+  --clay: #94401a;
+  color: #193731;
+  font-size: 14px;
+  line-height: 1.6;
+  min-width: 0;
+}
+.map-pair,
+.map-choices,
+.map-budget,
+.map-meter,
+.map-key {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.map-pair {
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.map-switch :is(.ops-card, fieldset, label, input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.map-switch :is(fieldset, label) {
+  display: grid;
+  gap: 10px;
+}
+.map-switch fieldset {
+  margin-top: 16px;
+}
+.map-switch label {
+  font-weight: 600;
+  gap: 4px;
+}
+.map-switch .map-hint,
+.map-meter small {
+  color: #52665f;
+  font-size: 13px;
+}
+.map-switch :is(button, a) {
+  color: var(--pine);
+  font-weight: 600;
+  min-height: 44px;
+}
+.map-switch button {
+  padding: 0 6px;
+}
+.map-switch a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.map-switch :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.map-switch :focus-visible {
+  outline: 3px solid #428776;
+  outline-offset: 2px;
+}
+.map-switch :is(select, input:not([type="checkbox"])) {
+  background: #f7faf7;
+  border: 1px solid #cbdad3;
+  border-radius: 9px;
+  padding: 8px 10px;
+  min-height: 46px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 500;
+  color: #193731;
+}
+.map-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.map-switch details {
+  border-top: 1px solid #dae4df;
+}
+.map-switch details label,
+.map-switch details p {
+  margin-bottom: 10px;
+}
+.map-switch summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-top: 10px;
+  font-weight: 650;
+  color: var(--pine);
+}
+.map-switch .map-key {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+.map-budget {
+  grid-template-columns: minmax(0, 1fr) 88px 120px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.map-switch .map-approval {
+  grid-template-columns: 22px 1fr;
+  align-items: center;
+  min-height: 44px;
+}
+.map-approval input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pine);
+}
+.map-save {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.map-switch .map-save button[type="submit"] {
+  color: #fff;
+  background: var(--pine);
+  border-radius: 10px;
+  padding: 0 22px;
+}
+.map-switch .map-advice,
+.map-switch .map-warn {
+  background: #fff3e2;
+  color: #754425;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.map-advice p {
+  margin-top: 4px;
+}
+.map-meter {
+  padding: 14px 0;
+  border-bottom: 1px solid #dae4df;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.map-meter > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.map-meter b {
+  color: var(--pine);
+  font-size: 13px;
+}
+.map-meter[data-state="warning"] b,
+.map-meter[data-state="over"] b {
+  color: var(--clay);
+}
+.map-scale {
+  position: relative;
+  background: var(--mist);
+  height: 7px;
+  border-radius: 4px;
+  margin: 5px 0;
+}
+.map-scale i {
+  display: block;
+  background: var(--pine);
+  height: 100%;
+  border-radius: 4px;
+}
+.map-scale em {
+  position: absolute;
+  top: -3px;
+  height: 13px;
+  border-left: 2px solid #97532c;
+}
+.map-meter:not([data-state="ok"]) .map-scale i {
+  background: #b85020;
+}
+.map-ledger .map-hint:last-child {
+  margin-top: 12px;
+}
+.map-switch #amap-credentials {
+  scroll-margin-top: 84px;
+  height: 16px;
+}
+@media (max-width: 1050px) {
+  .map-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .map-budget {
+    grid-template-columns: 94px minmax(0, 1fr);
+  }
+  .map-budget span {
+    grid-column: 1/-1;
+  }
+  .map-switch .map-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-switch .ops-title {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .map-switch .ops-card {
+    padding: 14px;
+  }
+  .map-save button[type="submit"] {
+    flex: 1;
+  }
+}

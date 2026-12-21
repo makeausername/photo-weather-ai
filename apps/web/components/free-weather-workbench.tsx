@@ -29,6 +29,7 @@ import { buildPhotographyOutlook } from "../app/forecast/photography-outlook";
 import { publicApiFetch } from "./api-client";
 import {
   buildForecastRequestPayload,
+  coordinateOnly,
   buildForecastUrlFromSelectedLocation,
   selectedLocationFromBrowserGeolocation,
   selectedLocationFromForecastQuery,
@@ -269,7 +270,11 @@ export function FreeWeatherWorkbench({
   useEffect(() => {
     let saved = emptyLibrary;
     try {
-      saved = parseLocalLibrary(localStorage.getItem(freeStorageKey));
+      const stored = localStorage.getItem(freeStorageKey);
+      saved = parseLocalLibrary(stored);
+      if (stored && /"(?:amap|tianditu)"/.test(stored) && (saved.recent.length || saved.favorites.length)) {
+        localStorage.setItem(freeStorageKey, JSON.stringify(saved));
+      }
     } catch {
       /* Storage may be disabled by the browser. */
     }
@@ -294,9 +299,10 @@ export function FreeWeatherWorkbench({
     setLoaded(true);
   }, [initialQuery]);
   function persist(next: LocalWeatherLibrary) {
-    setLibrary(next);
+    const positions = { recent: next.recent.map(coordinateOnly), favorites: next.favorites.map(coordinateOnly) };
+    setLibrary(positions);
     try {
-      localStorage.setItem(freeStorageKey, JSON.stringify(next));
+      localStorage.setItem(freeStorageKey, JSON.stringify(positions));
       setNotice("");
     } catch {
       setNotice("浏览器未允许保存，收藏仅在当前页面有效。");
@@ -331,7 +337,7 @@ export function FreeWeatherWorkbench({
     const forceRefresh = lastReload.current !== reload;
     lastReload.current = reload;
     setError("");
-    const query = buildForecastRequestPayload(location, horizon, targets[view], {
+    const query = buildForecastRequestPayload(coordinateOnly(location), horizon, targets[view], {
       timezone: siteSettings.timezone,
     });
     const apply = (data: ForecastCalculationResult, expiresAt: number) => {
@@ -460,7 +466,7 @@ export function FreeWeatherWorkbench({
         key === locationKey(location)
           ? result
           : freshForecast(
-              buildForecastRequestPayload(place, horizon, targets.map, {
+              buildForecastRequestPayload(coordinateOnly(place), horizon, targets.map, {
                 timezone: siteSettings.timezone,
               }),
             )?.result;
@@ -773,6 +779,11 @@ export function FreeWeatherWorkbench({
         {searchError && (
           <p className="pw-error" role="alert">
             {searchError}
+          </p>
+        )}
+        {places.some((p) => p.source === "amap" || p.source === "tianditu") && (
+          <p className="field-note">
+            地点来自{places[0]?.source === "amap" ? "高德地图" : "天地图"}。最近与收藏仅保留所选机位坐标。景区搜索结果可能位于入口，请核对实际拍摄点。
           </p>
         )}
         {places.length > 0 && (

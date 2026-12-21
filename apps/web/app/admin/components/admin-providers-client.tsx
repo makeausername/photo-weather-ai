@@ -152,7 +152,7 @@ const providerModules = [
   {
     key: "geo",
     title: "地图服务",
-    description: "管理高德地图的地点搜索、地理编码和坐标转换配置。",
+    description: "单独管理高德凭据。保存后可在上方切换服务。",
     apiProviderTypes: ["geo"],
   },
   {

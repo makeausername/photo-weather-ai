@@ -4,6 +4,7 @@ import {
   type DatabaseClient,
   type ProviderConfigRecord,
 } from "@photo-weather/db";
+import { mapSettings, mapTelemetry } from "./map-services.js";
 import { proxyAmap } from "./amap-map-proxy.js";
 import {
   loadColumns,
@@ -42,7 +43,7 @@ export function mapCredentials(provider: ProviderConfigRecord | null, env: NodeJ
       : "",
   };
 }
-async function credentials(options: Options) {
+export async function credentials(options: Options) {
   const env = options.env ?? process.env;
   let provider: ProviderConfigRecord | null = null;
   if (options.dbClient || env.DATABASE_ENABLED !== "false") {
@@ -56,7 +57,7 @@ async function credentials(options: Options) {
 }
 export function publicMapConfig(keys: ReturnType<typeof mapCredentials>, env: NodeJS.ProcessEnv) {
   const ready = Boolean(keys.AMAP_JS_API_KEY && keys.AMAP_SECURITY_JS_CODE);
-  // The keyless basemap is only for local development. Production always uses Amap.
+  // The keyless basemap is only for local development.
   const preview = !ready && env.NODE_ENV === "development" && env.LOCAL_MAP_PREVIEW === "true";
   return {
     provider: preview ? "osm" : "amap",
@@ -137,11 +138,37 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
       return reply.code(503).send({ message: "地形采样暂不可用" });
     }
   });
+  const ticketFor = mapTelemetry(app, options.dbClient);
   app.get("/maps/config", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
-    return publicMapConfig(await credentials(options), options.env ?? process.env);
+    const settings = await mapSettings(options.dbClient);
+    if (settings.basemap === "off") return { provider: "off", search: settings.search };
+    if (settings.basemap === "tianditu") {
+      if (!settings.browserKey || !settings.attribution)
+        return { provider: "off", search: settings.search };
+      return {
+        provider: "tianditu",
+        search: settings.search,
+        ticket: ticketFor("tdtTiles"),
+        tdtKey: settings.browserKey,
+        tileAttribution: "© 天地图 · " + settings.attribution,
+        tileAttributionUrl: "https://www.tianditu.gov.cn/",
+      };
+    }
+    const config = publicMapConfig(await credentials(options), options.env ?? process.env);
+    return {
+      ...config,
+      search: settings.search,
+      ticket: config.amapKey ? ticketFor("amapMap") : undefined,
+    };
   });
   app.get<{ Params: { "*": string } }>("/maps/_AMapService/*", async (request, reply) => {
+    // Interactive POI requests must use the selected search service, never the JS key.
+    if (
+      request.params["*"] !== "v4/map/styles" ||
+      (await mapSettings(options.dbClient)).basemap !== "amap"
+    )
+      return reply.code(404).send({ message: "地图接口未开放" });
     const result = await proxyAmap(
       new Request(`http://localhost${request.url}`),
       request.params["*"].split("/"),
