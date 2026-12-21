@@ -1,0 +1,173 @@
+.photo-app .pw-precise,
+.photo-app .pw-inspect,
+.photo-app .pw-scope,
+.photo-app .pw-dem {
+  color: #25342b;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.photo-app .pw-precise,
+.photo-app .pw-inspect {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  margin-block: 10px;
+  background: #fffaf2;
+  border: 1px solid #dfd7c5;
+  border-radius: 14px;
+}
+.photo-app .pw-precise {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.photo-app .pw-precise label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.photo-app .pw-precise :is(label:nth-child(n + 3), button, span) {
+  grid-column: 1/-1;
+}
+.photo-app .pw-precise :is(input, select),
+.photo-app .pw-scope select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #c4cebf;
+  color: #25342b;
+  background: #fff;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+.photo-app .pw-scope,
+.photo-app .pw-inspect > div:last-child,
+.photo-app .pw-dem > div {
+  display: flex;
+  gap: 6px 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.photo-app .pw-scope {
+  margin-block: 8px;
+  color: #456357;
+  justify-content: space-between;
+}
+.photo-app .pw-scope select {
+  max-width: 58vw;
+}
+.photo-app .pw-inspect {
+  gap: 4px;
+  scroll-margin-block: 75px 105px;
+}
+.photo-app .pw-inspect > strong {
+  font-size: 17px;
+}
+.photo-app :is(.pw-scope, .pw-inspect, .pw-precise) button,
+.photo-app .pw-map-viewport button.pw-aim,
+.photo-app .pw-map-selection > button {
+  border-radius: 9px;
+  padding: 8px 12px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.photo-app :is(.pw-scope, .pw-inspect) button {
+  color: #235544;
+  background: #e2ede5;
+}
+.photo-app .pw-inspect button:first-child,
+.photo-app .pw-precise button,
+.photo-app .pw-map-viewport button.pw-aim {
+  color: white;
+  background: #224e41;
+}
+.photo-app .pw-dem,
+.photo-app .pw-map-selection > .pw-dem {
+  flex: 1 1 100%;
+  width: 100%;
+  padding: 10px 0;
+  color: #355449;
+  font-size: 12px;
+  line-height: 1.75;
+}
+.photo-app .pw-dem > div {
+  justify-content: space-between;
+}
+.photo-app .pw-dem strong {
+  font-size: 15px;
+}
+.photo-app .pw-dem .pw-dem-scale {
+  background: linear-gradient(to right, #93bbad, #396958 65%, #b47a46);
+  height: 5px;
+  border-radius: 4px;
+  position: relative;
+  margin: 10px 6px 7px;
+}
+.photo-app .pw-dem-scale i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #b54916;
+  box-shadow: 0 0 0 1px #a64a1a;
+}
+.photo-app .pw-dem [role="note"],
+.photo-app .pw-precise [role="alert"] {
+  display: block;
+  color: #973c16;
+}
+.photo-app .pw-map-viewport button.pw-aim {
+  position: absolute;
+  z-index: 800;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 1px 4px #17291f55;
+}
+.photo-app .pw-map-viewport button.pw-aim[aria-pressed="true"] {
+  background: #a0451c;
+}
+.photo-app .pw-map-viewport:has(.pw-crosshair) :is(.pw-geo-marker, .amap-marker:has(.pw-geo-pin)) {
+  visibility: hidden;
+  pointer-events: none;
+}
+.photo-app .pw-crosshair {
+  position: absolute;
+  z-index: 799;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #993c10;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px white,
+    inset 0 0 0 1px white;
+}
+.photo-app .pw-crosshair:before,
+.photo-app .pw-crosshair:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 2px;
+  background: #993c10;
+  box-shadow: 0 0 0 1px white;
+  transform: translate(-50%, -50%);
+}
+.photo-app .pw-crosshair:after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+@media (max-width: 375px) {
+  .photo-app .pw-precise {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

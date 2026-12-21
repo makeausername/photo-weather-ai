@@ -7,34 +7,11 @@ import type { SelectedLocation } from "./selected-location";
 import { apiBaseUrl, publicApiFetch } from "./api-client";
 import { locationKey } from "./free-weather-data";
 
-function NearbyPlace({ point }: { point: SelectedLocation }) {
-  const [label, setLabel] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function lookup() {
-    setBusy(true);
-    try {
-      const info = await publicApiFetch<{ available: boolean; address?: string; name?: string }>(
-        "/search/reverse-geocode?lat=" + point.latitudeWgs84 + "&lng=" + point.longitudeWgs84,
-        { cache: "no-store" },
-      );
-      setLabel((info.available && (info.address || info.name)) || "暂无附近地名，仍可查询预报");
-    } catch {
-      setLabel("地名查询失败，仍可查询预报");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return label ? (
-    <div style={{ overflowWrap: "anywhere", flexBasis: "100%" }}>{label}</div>
-  ) : (
-    <button type="button" disabled={busy} onClick={() => void lookup()}>
-      {busy ? "查询中…" : "查询附近地名"}
-    </button>
-  );
-}
+import { TerrainCheck, NearbyPlace } from "./position-check";
 
 export function CloudSeaMap({
   places,
+  refine,
   selected,
   onSelect,
   onShowPlaces,
@@ -47,6 +24,7 @@ export function CloudSeaMap({
   readonly relief?: Relief;
   readonly scoreLabel?: string;
   readonly children?: React.ReactNode;
+  readonly refine?: SelectedLocation;
   readonly places: readonly SelectedLocation[];
   readonly selected: SelectedLocation | null;
   readonly onShowPlaces?: () => void;
@@ -55,6 +33,14 @@ export function CloudSeaMap({
   const score = selected ? scores?.get(locationKey(selected)) : undefined;
   const [visible, toggle] = useState(true);
   const container = useRef<HTMLDivElement>(null);
+  const aim = useRef(false);
+  const [aiming, setAiming] = useState(false);
+  function resetCandidate() {
+    aim.current = false;
+    setAiming(false);
+    setCandidate(null);
+    engine.current?.clearCandidate();
+  }
   const engine = useRef<MapEngine | null>(null);
   const latest = useRef({ places, selected, onSelect });
   latest.current = { places, selected, onSelect };
@@ -64,6 +50,7 @@ export function CloudSeaMap({
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [candidate, setCandidate] = useState<SelectedLocation | null>(null);
+  const lastRefinement = useRef<SelectedLocation | undefined>(undefined);
   const [group, setGroup] = useState<readonly SelectedLocation[]>([]);
   useEffect(() => {
     const controller = new AbortController();
@@ -97,8 +84,7 @@ export function CloudSeaMap({
     setLoading(true);
     setError("");
     setGroup([]);
-    setCandidate(null);
-    engine.current?.clearCandidate();
+    resetCandidate();
     let calls = 0,
       failures = 0,
       timer: number | undefined;
@@ -123,10 +109,14 @@ export function CloudSeaMap({
     window.addEventListener("pagehide", flush);
     const events = {
       tile: count,
+      aiming: () => aim.current,
+      move: (place: SelectedLocation) => {
+        if (!disposed && aim.current) setCandidate(place);
+      },
       select: (place: SelectedLocation) => {
+        if (aim.current) return;
         setGroup([]);
-        setCandidate(null);
-        engine.current?.clearCandidate();
+        resetCandidate();
         latest.current.onSelect(place);
       },
       candidate: (place: SelectedLocation) => {
@@ -134,8 +124,8 @@ export function CloudSeaMap({
         setCandidate(place);
       },
       group: (value: readonly SelectedLocation[]) => {
-        setCandidate(null);
-        engine.current?.clearCandidate();
+        if (aim.current) return;
+        resetCandidate();
         setGroup(value);
       },
       status: (message: string) => {
@@ -179,11 +169,22 @@ export function CloudSeaMap({
   }, [config, provider]);
   useEffect(() => {
     engine.current?.update(places, selected);
-    setCandidate(null);
-    engine.current?.clearCandidate();
+    resetCandidate();
     setGroup([]);
   }, [places, selected]);
 
+  useEffect(() => {
+    const map = engine.current;
+    if (loading || !map || !refine || lastRefinement.current === refine) return;
+    lastRefinement.current = refine;
+    map.clearCandidate();
+    setGroup([]);
+    aim.current = true;
+    setAiming(true);
+    map.refine(refine);
+    setCandidate(refine);
+    container.current?.scrollIntoView({ block: "center" });
+  }, [loading, refine]);
   useEffect(() => {
     if (!loading) engine.current?.decorate({ scores, relief: visible ? relief : undefined });
   }, [loading, scores, relief, visible, config]);
@@ -208,6 +209,28 @@ export function CloudSeaMap({
             <span>{scoreLabel}</span>
             <b>{score == null ? "—" : Math.round(score)} / 100</b>
           </div>
+        )}
+        {aiming && <div className="pw-crosshair" aria-hidden="true" />}
+        {!loading && !error && provider !== "off" && (
+          <button
+            className="pw-aim"
+            type="button"
+            aria-pressed={aiming}
+            onClick={() => {
+              if (aim.current) {
+                resetCandidate();
+                return;
+              }
+              if (!engine.current) return;
+              setGroup([]);
+              engine.current.clearCandidate();
+              aim.current = true;
+              setAiming(true);
+              setCandidate(engine.current.center());
+            }}
+          >
+            {aiming ? "退出准星" : "准星选点"}
+          </button>
         )}
         <div className="pw-map-tools">
           <button type="button" aria-label="放大地图" onClick={() => engine.current?.zoom(1)}>
@@ -249,13 +272,14 @@ export function CloudSeaMap({
       {candidate && (
         <div className="pw-map-selection" role="status">
           <div style={{ flexBasis: "100%" }}>
-            <b>已选地图位置</b>
+            <b>{aiming ? "拖动地图，让准星对准机位" : "已选地图位置"}</b>
             <small>
               纬度 {candidate.latitudeWgs84.toFixed(5)}° / 经度{" "}
               {candidate.longitudeWgs84.toFixed(5)}° · WGS84
             </small>
           </div>
-          {(config?.search === "amap" || config?.search === "tianditu") && (
+          <TerrainCheck key={"dem" + candidate.id} point={candidate} />
+          {config?.reverse && config.reverse !== "off" && (
             <NearbyPlace key={candidate.id} point={candidate} />
           )}
           <button
@@ -263,8 +287,7 @@ export function CloudSeaMap({
             className="pw-mainbutton"
             onClick={() => {
               onSelect(candidate);
-              setCandidate(null);
-              engine.current?.clearCandidate();
+              resetCandidate();
             }}
           >
             查看此处预报
@@ -272,8 +295,7 @@ export function CloudSeaMap({
           <button
             type="button"
             onClick={() => {
-              setCandidate(null);
-              engine.current?.clearCandidate();
+              resetCandidate();
             }}
           >
             取消

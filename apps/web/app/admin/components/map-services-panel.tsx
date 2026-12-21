@@ -2,6 +2,8 @@
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
   mapProviderNames,
+  requiresApproval,
+  reverseService,
   mapMetricNames,
   mapMetrics,
   type MapReport,
@@ -12,21 +14,22 @@ import { useAdminRequest, useAdminPreview } from "./admin-data-context";
 import "./map-services.css";
 
 const fmt = (value: number) => value.toLocaleString("zh-CN");
-const activeMetrics = (s: MapSettings): MapMetric[] => [
-  ...(s.basemap === "amap"
-    ? ["amapMap" as const]
-    : s.basemap === "tianditu"
-      ? ["tdtTiles" as const]
-      : []),
-  ...(
-    {
-      amap: ["amapSearch", "amapReverse"],
-      tianditu: ["tdtSearch", "tdtReverse"],
-      open_meteo: ["openSearch"],
-      off: [],
-    } as const
-  )[s.search],
-];
+const activeMetrics = (s: MapSettings): MapMetric[] =>
+  mapMetrics.filter((m) => {
+    const reverse = reverseService(s);
+    const selected = [s.search, s.fallback];
+    return {
+      amapMap: s.basemap === "amap",
+      tdtTiles: s.basemap === "tianditu",
+      openSearch: selected.includes("open_meteo"),
+      amapSearch: selected.includes("amap"),
+      tdtSearch: s.search === "tianditu",
+      browserSearch: s.search === "tdt_browser",
+      amapReverse: reverse === "amap",
+      tdtReverse: reverse === "tianditu",
+      browserReverse: reverse === "tdt_browser",
+    }[m];
+  });
 function Usage({ report }: { report: MapReport }) {
   const [all, setAll] = useState(false);
   const active = activeMetrics(report.config);
@@ -44,7 +47,15 @@ function Usage({ report }: { report: MapReport }) {
       {warnings.length > 0 && (
         <p className="map-warn" role="alert">
           {warnings
-            .map((w) => mapMetricNames[w.metric] + (w.alert === "over" ? "已达额度" : "接近额度"))
+            .map(
+              (w) =>
+                mapMetricNames[w.metric] +
+                (w.alert === "over"
+                  ? "已达额度"
+                  : w.alert === "critical"
+                    ? "已用至少 95%"
+                    : "接近额度"),
+            )
             .join("，")}
         </p>
       )}
@@ -77,8 +88,8 @@ function Usage({ report }: { report: MapReport }) {
       })}
       {!rows.length && <p>当前仅使用坐标查询，本月暂无调用。</p>}
       <p className="map-hint">
-        竖线标记 {report.config.warning}%
-        预警值。底图由浏览器上报估算，搜索与反查按本站实际请求统计。未包含其他应用与历史账单，计费以服务商控制台为准。
+        竖线标记 {report.config.warning}% 预警值。用量达到 95%
+        另行提醒。底图和浏览器端查询按页面上报估算，服务端按本站请求统计。未包含其他应用与历史账单，计费以服务商控制台为准。
       </p>
     </section>
   );
@@ -135,9 +146,7 @@ export function MapServicesPanel() {
       </div>
     );
   const current = report.config;
-  const verify =
-    (draft.basemap !== current.basemap && draft.basemap !== "off") ||
-    (draft.search !== current.search && ["amap", "tianditu"].includes(draft.search));
+  const verify = requiresApproval(current, draft);
   const dirty = current !== draft || Object.keys(keys).length > 0;
   function update(change: Partial<MapSettings>) {
     setDraft({ ...draft!, ...change });
@@ -177,7 +186,7 @@ export function MapServicesPanel() {
           </div>
           <p className="map-hint">
             当前底图为{mapProviderNames[current.basemap]}，搜索为{mapProviderNames[current.search]}
-            。
+            ，反查为{mapProviderNames[reverseService(current)]}。
           </p>
           <fieldset disabled={busy}>
             <div className="map-choices">
@@ -196,19 +205,56 @@ export function MapServicesPanel() {
                 地点搜索
                 <select
                   value={draft.search}
-                  onChange={(e) => update({ search: e.target.value as MapSettings["search"] })}
+                  onChange={(e) =>
+                    update({
+                      search: e.target.value as MapSettings["search"],
+                      fallback:
+                        e.target.value === draft.fallback || e.target.value === "off"
+                          ? "off"
+                          : draft.fallback,
+                    })
+                  }
                 >
                   <option value="open_meteo">Open-Meteo</option>
-                  <option value="tianditu">天地图</option>
+                  <option value="tdt_browser">天地图 · 浏览器端</option>
+                  <option value="tianditu">天地图 · 服务器端</option>
                   <option value="amap">高德地图</option>
                   <option value="off">仅用坐标</option>
                 </select>
               </label>
+              <label>
+                选点反查
+                <select
+                  value={draft.reverse}
+                  onChange={(e) => update({ reverse: e.target.value as MapSettings["reverse"] })}
+                >
+                  <option value="follow">跟随搜索</option>
+                  <option value="tdt_browser">天地图 · 浏览器端</option>
+                  <option value="tianditu">天地图 · 服务器端</option>
+                  <option value="amap">高德地图</option>
+                  <option value="off">关闭反查</option>
+                </select>
+              </label>
+              <label>
+                备用搜索
+                <select
+                  value={draft.fallback}
+                  disabled={draft.search === "off"}
+                  onChange={(e) => update({ fallback: e.target.value as MapSettings["fallback"] })}
+                >
+                  <option value="off">关闭备用</option>
+                  {draft.search !== "open_meteo" && <option value="open_meteo">Open-Meteo</option>}
+                  {draft.search !== "amap" && <option value="amap">高德地图</option>}
+                </select>
+              </label>
             </div>
             <p className="map-hint">
-              反查跟随搜索服务。Open-Meteo 仅支持地名搜索。关闭外部服务仍可输入经纬度。
+              搜索失败或无匹配时，用户可点选备用服务。Open-Meteo 不支持反查。关闭底图仍可输入坐标。
+              {(draft.search === "tdt_browser" || draft.reverse === "tdt_browser") &&
+                " 天地图浏览器端需在正式域名启用 JavaScript API、搜索 V2.0 或逆地理编码权限。"}
             </p>
-            {(draft.basemap === "amap" || draft.search === "amap") && (
+            {(draft.basemap === "amap" ||
+              [draft.search, draft.reverse, draft.fallback].includes("amap")) && (
               <div className="map-advice">
                 <b>高德授权提醒</b>
                 <p>
@@ -226,11 +272,14 @@ export function MapServicesPanel() {
             )}
             <details
               key={draft.basemap + "-" + draft.search}
-              open={draft.basemap === "tianditu" || draft.search === "tianditu"}
+              open={
+                draft.basemap === "tianditu" ||
+                [draft.search, draft.reverse].some((v) => v === "tdt_browser" || v === "tianditu")
+              }
             >
               <summary>天地图密钥与署名</summary>
               <p className="map-hint">
-                申请两个独立的应用密钥。浏览器端密钥随底图公开，建议绑定网站域名。服务端密钥仅用于搜索和反查。留空保留原值。
+                底图与浏览器端查询共用公开的浏览器密钥，请限制正式域名。仅服务器端查询需要另填独立密钥。留空保留原值。
               </p>
               {(["browserKey", "serverKey"] as const).map((k) => (
                 <label key={k}>

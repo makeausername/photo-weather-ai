@@ -92,6 +92,7 @@ type PublicRateLimitDecision =
 const publicRateLimitedRoutes = new Set([
   "POST /support/events",
   "POST /maps/usage",
+  "POST /maps/profile",
   "GET /support/codes",
   "POST /auth/login",
   "POST /auth/login/sms/send-code",
@@ -457,12 +458,15 @@ export function buildApiServer(options: ApiServerOptions = {}) {
     : createRuntimeWeatherDataService({ dbClient: options.dbClient, env, logger: app.log });
   const geoProvider = options.geoProvider ?? new MockGeoProvider();
   const authConfig = options.authConfig ?? loadAuthConfig();
-  const resolveRuntimeGeoProvider = () =>
-    resolveGeoProvider({
-      dbClient: options.dbClient,
-      geoProvider: options.geoProvider,
-      env,
-    });
+  const resolveRuntimeGeoProvider = (mode: "search" | "fallback" = "search") =>
+    resolveGeoProvider(
+      {
+        dbClient: options.dbClient,
+        geoProvider: options.geoProvider,
+        env,
+      },
+      mode,
+    );
   const resolveRuntimeReverseGeocodeProvider = () =>
     resolveReverseGeocodeProvider({
       dbClient: options.dbClient,

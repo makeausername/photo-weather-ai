@@ -185,6 +185,67 @@ describe("map service controls", () => {
       })),
     );
   });
+  it("separates browser credentials, reverse and explicit backup requests", async () => {
+    const { save, upsert } = await fixture();
+    const settings = { ...tdt, basemap: "amap", search: "tdt_browser", fallback: "open_meteo" };
+    expect((await save({ ...settings, browserKey: null })).statusCode).toBe(400);
+    expect((await save({ ...settings, authorizationConfirmed: false })).statusCode).toBe(400);
+    expect((await save({ ...settings, search: "open_meteo" })).statusCode).toBe(400);
+    expect((await save(settings)).statusCode).toBe(200);
+    const fetcher = vi.fn(async () => Response.json({ results: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    expect((await app.inject("/maps/lookup?kind=policy")).json()).toEqual({
+      provider: "tdt_browser",
+      basemap: "amap",
+      reverse: "tdt_browser",
+      fallback: "open_meteo",
+    });
+    expect((await app.inject("/maps/lookup?kind=amap")).statusCode).toBe(400);
+    for (const kind of ["search", "reverse"]) {
+      const plan = await app.inject("/maps/lookup?kind=" + kind);
+      expect(plan.json()).toMatchObject({ browserKey: keys.browserKey, provider: "tdt_browser" });
+      expect(plan.body).not.toContain(keys.serverKey);
+      const failures = Number(kind === "reverse");
+      const count = (calls: number) =>
+        app.inject({
+          method: "POST",
+          url: "/maps/usage",
+          payload: { ticket: plan.json().ticket, calls, failures },
+        });
+      expect((await count(2)).json().ok).toBe(false);
+      expect((await count(1)).json().ok).toBe(true);
+      expect((await count(1)).json().ok).toBe(false);
+      expect(upsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({
+            metric: kind === "search" ? "browserSearch" : "browserReverse",
+            calls: 1,
+            failures,
+          }),
+        }),
+      );
+    }
+    expect((await app.inject(search)).statusCode).toBe(503);
+    expect((await app.inject(reverse)).json()).toEqual({ available: false });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect((await app.inject(search + "&fallback=1")).statusCode).toBe(200);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(
+      (
+        await save({
+          ...settings,
+          revision: 1,
+          search: "amap",
+          reverse: "tdt_browser",
+          fallback: "off",
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect((await app.inject("/maps/lookup?kind=search")).body).not.toContain(keys.browserKey);
+    expect((await app.inject("/maps/lookup?kind=reverse")).json().provider).toBe("tdt_browser");
+    expect((await app.inject(search + "&fallback=1")).statusCode).toBe(503);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
   it("groups China calendar periods and differentiates warnings and exhausted budgets", () => {
     const conf = {
       ...mapDefaults,
@@ -193,6 +254,7 @@ describe("map service controls", () => {
     const rows = summarizeUsage(conf, "2026-12-02", [
       { day: "2026-12-01", metric: "amapSearch", calls: 4000, failures: 2 },
       { day: "2026-11-30", metric: "amapSearch", calls: 10000, failures: 20 },
+      { day: "2026-12-02", metric: "browserSearch", calls: 2850, failures: 0 },
       { day: "2026-12-02", metric: "tdtTiles", calls: 10, failures: 0 },
     ]);
     expect(rows.find((r) => r.metric === "amapSearch")).toMatchObject({
@@ -202,6 +264,7 @@ describe("map service controls", () => {
       alert: "warning",
     });
     expect(rows.find((r) => r.metric === "tdtTiles")?.alert).toBe("over");
+    expect(rows.find((r) => r.metric === "browserSearch")?.alert).toBe("critical");
     expect(supportDate(Date.parse("2026-12-31T16:00:00Z"))).toBe("2027-01-01");
   });
 });

@@ -26,10 +26,14 @@ import {
 import { ReportShareButton } from "../app/forecast/report-share-button";
 import { buildShareDocument } from "../app/forecast/report-share-document";
 import { buildPhotographyOutlook } from "../app/forecast/photography-outlook";
+import { searchLocations, type LookupResult } from "./location-lookup";
+import { CoordinateForm, InspectPosition, TerrainCheck } from "./position-check";
+import { distanceLabel, provinces } from "./position-tools";
 import { publicApiFetch } from "./api-client";
 import {
   buildForecastRequestPayload,
   coordinateOnly,
+  parseRecentSelectedLocation,
   buildForecastUrlFromSelectedLocation,
   selectedLocationFromBrowserGeolocation,
   selectedLocationFromForecastQuery,
@@ -78,6 +82,7 @@ const SkyView = dynamic(() => import("./sky-view/sky-view"), {
     </p>
   ),
 });
+const refineKey = "zhuguang-refine:v1";
 const sessionViewKey = "zhuguang-free-view:v1";
 const targets: Record<WeatherView, ForecastTarget> = {
   sun: "glow",
@@ -101,7 +106,7 @@ function RangeOptions() {
     </>
   );
 }
-type SearchPlace = Parameters<typeof selectedLocationFromSearchResult>[0];
+type SearchPlace = LookupResult["results"][number];
 
 export function FreeWeatherWorkbench({
   view = "sun",
@@ -126,9 +131,29 @@ export function FreeWeatherWorkbench({
     [searchError, setSearchError] = useState("");
   const [places, setPlaces] = useState<SearchPlace[]>([]),
     [manual, setManual] = useState(false);
-  const [lat, setLat] = useState(""),
-    [lng, setLng] = useState(""),
-    [manualName, setManualName] = useState("");
+  const [refine, setRefine] = useState<SelectedLocation>();
+  const [preview, inspect] = useState<SelectedLocation | null>(null);
+  const [area, setArea] = useState("");
+  const [cities, setCities] = useState<LookupResult["cities"]>([]);
+  const [fallback, setFallback] = useState<LookupResult["fallback"]>("off");
+  const [policy, setPolicy] = useState<{ provider: string; reverse: string; basemap: string }>();
+  const lookupAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => lookupAbort.current?.abort(), []);
+  const panelVisible = searchOpen || !location;
+  useEffect(() => {
+    if (!panelVisible) return;
+    const controller = new AbortController();
+    void publicApiFetch<{ provider: string; reverse: string; basemap: string }>(
+      "/maps/lookup?kind=policy",
+      {
+        signal: controller.signal,
+        cache: "no-store",
+      },
+    )
+      .then(setPolicy)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [panelVisible]);
   const [date, setDate] = useState(""),
     [phase, setPhase] = useState<"sunrise" | "sunset">("sunset"),
     [reload, setReload] = useState(0);
@@ -203,9 +228,18 @@ export function FreeWeatherWorkbench({
       }
     });
   }
-  function closeSearch() {
+  function clearLookup() {
     searchRequest.current++;
+    lookupAbort.current?.abort();
+    setFallback("off");
+    setCities([]);
+    inspect(null);
+    setPlaces([]);
     setSearching(false);
+    setSearchError("");
+  }
+  function closeSearch() {
+    clearLookup();
     setSearchOpen(false);
     locationButton.current?.focus({ preventScroll: true });
   }
@@ -272,13 +306,31 @@ export function FreeWeatherWorkbench({
     try {
       const stored = localStorage.getItem(freeStorageKey);
       saved = parseLocalLibrary(stored);
-      if (stored && /"(?:amap|tianditu)"/.test(stored) && (saved.recent.length || saved.favorites.length)) {
+      if (
+        stored &&
+        /"(?:amap|tianditu)"/.test(stored) &&
+        (saved.recent.length || saved.favorites.length)
+      ) {
         localStorage.setItem(freeStorageKey, JSON.stringify(saved));
       }
     } catch {
       /* Storage may be disabled by the browser. */
     }
     setLibrary(saved);
+    if (view === "map" && window.location.hash === "#refine") {
+      try {
+        const target = parseRecentSelectedLocation(sessionStorage.getItem(refineKey));
+        sessionStorage.removeItem(refineKey);
+        if (
+          target &&
+          Math.abs(target.latitudeWgs84) <= 85 &&
+          Math.abs(target.longitudeWgs84) <= 180
+        )
+          setRefine(target);
+      } catch {
+        /* The existing map remains usable with storage disabled. */
+      }
+    }
     if (!initialQuery) {
       let session = new URLSearchParams();
       try {
@@ -297,9 +349,24 @@ export function FreeWeatherWorkbench({
       setLocation(place ?? saved.recent[0] ?? null);
     }
     setLoaded(true);
-  }, [initialQuery]);
+  }, [initialQuery, view]);
+  function refinePosition(point: SelectedLocation) {
+    if (view === "map") {
+      setRefine({ ...point });
+      return;
+    }
+    try {
+      sessionStorage.setItem(refineKey, JSON.stringify(coordinateOnly(point)));
+      window.location.assign("/map#refine");
+    } catch {
+      setSearchError("无法跨页传递机位，请打开地点地图后使用坐标查询。");
+    }
+  }
   function persist(next: LocalWeatherLibrary) {
-    const positions = { recent: next.recent.map(coordinateOnly), favorites: next.favorites.map(coordinateOnly) };
+    const positions = {
+      recent: next.recent.map(coordinateOnly),
+      favorites: next.favorites.map(coordinateOnly),
+    };
     setLibrary(positions);
     try {
       localStorage.setItem(freeStorageKey, JSON.stringify(positions));
@@ -309,9 +376,9 @@ export function FreeWeatherWorkbench({
     }
   }
   function choose(next: SelectedLocation) {
-    searchRequest.current++;
+    clearLookup();
+    setArea("");
     setSearchOpen(false);
-    setSearching(false);
     if (next !== location) {
       setResult(null);
       setError("");
@@ -326,9 +393,7 @@ export function FreeWeatherWorkbench({
     if (view === "map") openPanel("forecast");
     if (searchOpen && view !== "map") requestAnimationFrame(() => locationButton.current?.focus());
     persist(addRecent(library, next));
-    setPlaces([]);
     setSearch("");
-    setSearchError("");
     setManual(false);
   }
   useEffect(() => {
@@ -480,32 +545,43 @@ export function FreeWeatherWorkbench({
     }
     return scores;
   }, [mapPlaces, location, result, date, horizon, view, layer, siteSettings.timezone]);
-  async function runSearch() {
+  const matches = search.trim()
+    ? [...library.favorites, ...library.recent, ...presetLocations]
+        .filter(
+          (p, i, all) =>
+            p.name.includes(search.trim()) &&
+            all.findIndex((item) => locationKey(item) === locationKey(p)) === i,
+        )
+        .slice(0, 5)
+    : [];
+  async function runSearch(backup = false, scope = area) {
     const query = search.trim();
+    clearLookup();
     if (query.length < 2) {
       setSearchError("请输入至少两个字，或使用坐标查询。");
       return;
     }
-    const request = ++searchRequest.current;
+    const request = searchRequest.current;
+    const controller = new AbortController();
+    lookupAbort.current = controller;
     setSearching(true);
-    setSearchError("");
-    setPlaces([]);
     try {
-      const response = await publicApiFetch<{ results: SearchPlace[] }>(
-        `/search/places?q=${encodeURIComponent(query)}`,
-      );
+      const nearby = scope === "near" && location;
+      const response = await searchLocations(query, {
+        signal: controller.signal,
+        fallback: backup,
+        area: scope && scope !== "near" ? scope : undefined,
+        near: nearby
+          ? { latitude: nearby.latitudeWgs84, longitude: nearby.longitudeWgs84 }
+          : undefined,
+      });
       if (request !== searchRequest.current) return;
-      const verifiedCoordinates = response.results.filter(
-        (item) =>
-          item.source !== "mock" &&
-          Number.isFinite(item.latitudeWgs84) &&
-          Number.isFinite(item.longitudeWgs84) &&
-          Math.abs(item.latitudeWgs84) <= 90 &&
-          Math.abs(item.longitudeWgs84) <= 180,
-      );
-      setPlaces(verifiedCoordinates);
-      if (!verifiedCoordinates.length)
-        setSearchError("没有找到地点，试试附近城市，或输入坐标查询。");
+      setPlaces(response.results);
+      setFallback(response.fallback);
+      setCities(response.cities);
+      if (response.problem) setSearchError(response.problem);
+      else if (!response.results.length && !response.cities.length)
+        setSearchError("未找到地点，试试简短地名、地图选点或输入坐标。");
     } catch {
       if (request === searchRequest.current)
         setSearchError("地点搜索暂时不可用，可选择下方地点或使用坐标查询。");
@@ -513,59 +589,36 @@ export function FreeWeatherWorkbench({
       if (request === searchRequest.current) setSearching(false);
     }
   }
-  function useCoordinates() {
-    const latitude = Number(lat),
-      longitude = Number(lng);
-    if (
-      !lat.trim() ||
-      !lng.trim() ||
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude) ||
-      Math.abs(latitude) > 90 ||
-      Math.abs(longitude) > 180
-    ) {
-      setSearchError("请输入有效的 WGS84 纬度（−90～90）和经度（−180～180）。");
-      return;
-    }
-    const selected = selectedLocationFromBrowserGeolocation({
-      latitudeWgs84: latitude,
-      longitudeWgs84: longitude,
-    });
-    choose({
-      ...selected,
-      name: manualName.trim() || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
-      displayName: manualName.trim() || "坐标位置",
-      source: "manual",
-      originalSource: "manual",
-      coordinateSource: "手动 WGS84 坐标",
-    });
-  }
   function locate() {
     if (!navigator.geolocation) {
       setSearchError("浏览器不支持定位，请使用坐标查询。");
       return;
     }
-    const request = ++searchRequest.current;
-    setSearchError("");
-    setPlaces([]);
+    clearLookup();
+    const request = searchRequest.current;
     setSearching(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
         if (request !== searchRequest.current) return;
         setSearching(false);
-        choose(
-          selectedLocationFromBrowserGeolocation({
+        inspect({
+          ...selectedLocationFromBrowserGeolocation({
             latitudeWgs84: position.coords.latitude,
             longitudeWgs84: position.coords.longitude,
           }),
-        );
+          coordinateSource:
+            "浏览器定位 · WGS84 · 精度约 " +
+            Math.ceil(position.coords.accuracy) +
+            " m" +
+            (position.coords.accuracy > 100 ? "，建议放大地图复核" : ""),
+        });
       },
       () => {
         if (request !== searchRequest.current) return;
         setSearching(false);
         setSearchError("未获得定位权限或定位失败，可使用坐标查询。");
       },
-      { timeout: 10000, maximumAge: 60000 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   }
   const controls = location && (
@@ -647,6 +700,7 @@ export function FreeWeatherWorkbench({
           {favored ? " · 已收藏" : ""}
         </p>
       )}
+      {showPosition && <TerrainCheck key={location.id} point={location} />}
     </div>
   );
   const status = (
@@ -696,10 +750,7 @@ export function FreeWeatherWorkbench({
             aria-label="搜索城市或地点"
             value={search}
             onChange={(event) => {
-              searchRequest.current++;
-              setSearching(false);
-              setPlaces([]);
-              setSearchError("");
+              clearLookup();
               setSearch(event.target.value);
             }}
             placeholder="搜索城市或地点"
@@ -720,7 +771,14 @@ export function FreeWeatherWorkbench({
           </button>
         </form>
         <div className="pw-query-options">
-          <button type="button" onClick={() => setManual(!manual)} aria-expanded={manual}>
+          <button
+            type="button"
+            onClick={() => {
+              clearLookup();
+              setManual(!manual);
+            }}
+            aria-expanded={manual}
+          >
             坐标查询
           </button>
           {!location && (
@@ -742,38 +800,82 @@ export function FreeWeatherWorkbench({
             </button>
           )}
         </div>
+        {policy?.provider === "tdt_browser" && (
+          <div className="pw-scope">
+            <label>
+              天地图范围{" "}
+              <select
+                value={area}
+                onChange={(e) => {
+                  clearLookup();
+                  setArea(e.target.value);
+                }}
+              >
+                <option value="">全国</option>
+                {location && <option value="near">当前机位周边 10 km</option>}
+                {provinces.map((p) => (
+                  <option value={p.code} key={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+                {area && area !== "near" && !provinces.some((p) => p.code === area) && (
+                  <option value={area}>
+                    {cities.find((c) => c.code === area)?.name || "指定地区"}
+                  </option>
+                )}
+              </select>
+            </label>
+            <span>{area === "near" ? "查询时发送当前机位坐标" : "浏览器直连天地图"}</span>
+          </div>
+        )}
         {manual && (
-          <div className="pw-coordinate-form">
-            <label>
-              地点名
-              <input
-                value={manualName}
-                onChange={(e) => setManualName(e.target.value)}
-                placeholder="可选"
-                maxLength={80}
-              />
-            </label>
-            <label>
-              纬度
-              <input
-                inputMode="decimal"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                placeholder="33.7852"
-              />
-            </label>
-            <label>
-              经度
-              <input
-                inputMode="decimal"
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                placeholder="111.6402"
-              />
-            </label>
-            <button type="button" className="pw-softbutton" onClick={useCoordinates}>
-              查询此坐标
-            </button>
+          <CoordinateForm
+            inspect={(p) => {
+              clearLookup();
+              inspect(p);
+            }}
+          />
+        )}
+        {preview && (
+          <InspectPosition
+            key={preview.id}
+            point={preview}
+            reverse={!!policy && policy.reverse !== "off"}
+            confirm={() => choose(preview)}
+            refine={
+              policy?.basemap === "off" || Math.abs(preview.latitudeWgs84) > 85
+                ? undefined
+                : () => refinePosition(preview)
+            }
+            cancel={() => inspect(null)}
+          />
+        )}
+        {!!matches.length && (
+          <div className="pw-scope">
+            <span>我的机位与示例</span>
+            {matches.map((p) => (
+              <button key={locationKey(p)} type="button" onClick={() => inspect(p)}>
+                {p.name}
+                {presetLocations.includes(p) ? " · 示例" : ""}
+              </button>
+            ))}
+          </div>
+        )}
+        {!!cities.length && (
+          <div className="pw-scope">
+            <span>按地区查找</span>
+            {cities.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                onClick={() => {
+                  setArea(c.code);
+                  void runSearch(false, c.code);
+                }}
+              >
+                {c.name}
+              </button>
+            ))}
           </div>
         )}
         {searchError && (
@@ -781,9 +883,18 @@ export function FreeWeatherWorkbench({
             {searchError}
           </p>
         )}
+        {fallback !== "off" && (
+          <div className="pw-scope">
+            <button type="button" onClick={() => void runSearch(true)}>
+              用{fallback === "amap" ? "高德" : " Open-Meteo "}再查
+            </button>
+            <span>仅发送关键词，不限地区</span>
+          </div>
+        )}
         {places.some((p) => p.source === "amap" || p.source === "tianditu") && (
           <p className="field-note">
-            地点来自{places[0]?.source === "amap" ? "高德地图" : "天地图"}。最近与收藏仅保留所选机位坐标。景区搜索结果可能位于入口，请核对实际拍摄点。
+            地点来自{places[0]?.source === "amap" ? "高德地图" : "天地图"}
+            。最近与收藏仅保留所选机位坐标。景区搜索结果可能位于入口，请核对实际拍摄点。
           </p>
         )}
         {places.length > 0 && (
@@ -792,14 +903,20 @@ export function FreeWeatherWorkbench({
               <li key={place.id}>
                 <button
                   type="button"
-                  onClick={() => choose(selectedLocationFromSearchResult(place))}
+                  onClick={() => inspect(selectedLocationFromSearchResult(place))}
                 >
                   <strong>{place.name}</strong>
                   <span>
-                    {place.address || [place.province, place.city].filter(Boolean).join(" · ")}
+                    {[
+                      ...new Set(
+                        [place.province, place.city, place.district, place.address].filter(Boolean),
+                      ),
+                    ].join(" · ")}
                   </span>
                   <small>
-                    {place.latitudeWgs84.toFixed(3)}, {place.longitudeWgs84.toFixed(3)} ·{" "}
+                    {location && "距当前机位 " + distanceLabel(location, place) + " · "}
+                    {place.locationType === "area" && "区域中心 · "}
+                    {place.latitudeWgs84.toFixed(5)}, {place.longitudeWgs84.toFixed(5)} ·{" "}
                     {selectedLocationFromSearchResult(place).coordinateSource}
                   </small>
                 </button>
@@ -962,6 +1079,7 @@ export function FreeWeatherWorkbench({
             </aside>
             <CloudSeaMap
               places={mapPlaces}
+              refine={refine}
               selected={location}
               onSelect={choose}
               onShowPlaces={() => openPanel("places")}

@@ -44,12 +44,13 @@ export type PublicReverseGeocodeResult = {
 
 export type SearchRoutesOptions = {
   readonly dbClient?: DatabaseClient;
-  readonly resolveGeoProvider: () => Promise<GeoProvider>;
+  readonly resolveGeoProvider: (mode?: "search" | "fallback") => Promise<GeoProvider>;
   readonly resolveReverseGeocodeProvider?: () => Promise<GeoProvider | null>;
   readonly env?: NodeJS.ProcessEnv;
 };
 
 const searchPlacesQuerySchema = z.object({
+  fallback: z.literal("1").optional(),
   q: z.string().trim().min(1, "请输入搜索关键词。").max(80, "搜索关键词不能超过 80 个字符。"),
 });
 
@@ -337,7 +338,9 @@ export function registerSearchRoutes(app: FastifyInstance, options: SearchRoutes
     const query = parsedQuery.data.q;
     let metric: MapMetric | undefined;
     try {
-      const geoProvider = await options.resolveGeoProvider();
+      const geoProvider = await options.resolveGeoProvider(
+        parsedQuery.data.fallback ? "fallback" : "search",
+      );
       const restricted =
         geoProvider instanceof AmapProvider || geoProvider instanceof TiandituProvider;
       const cacheKey = searchPlacesCacheKey(query);

@@ -7,6 +7,8 @@ model MapServiceConfig {
   revision Int
   basemap String
   search String
+  reverse String @default("follow")
+  fallback String @default("off")
   browserKey String?
   serverKey String?
   attribution String

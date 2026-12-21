@@ -4,7 +4,11 @@ import { getRuntimeProviderConfig } from "@photo-weather/db";
 import type { DatabaseClient, JsonValue, ProviderConfigRecord } from "@photo-weather/db";
 import { AmapProvider, OpenMeteoGeoProvider } from "@photo-weather/geo";
 import type { GeoProvider } from "@photo-weather/geo";
-import { weatherDefaultRetryCount, weatherDefaultTimeoutMs } from "@photo-weather/shared";
+import {
+  weatherDefaultRetryCount,
+  weatherDefaultTimeoutMs,
+  reverseService,
+} from "@photo-weather/shared";
 
 export type GeoProviderRuntimeOptions = {
   readonly dbClient?: DatabaseClient;
@@ -169,12 +173,15 @@ export async function readRuntimeAmapConfig(
 
 export async function resolveGeoProvider(
   options: GeoProviderRuntimeOptions = {},
+  mode: "search" | "reverse" | "fallback" = "search",
 ): Promise<GeoProvider> {
   if (options.geoProvider) {
     return options.geoProvider;
   }
 
-  const { search, serverKey } = await mapSettings(options.dbClient);
+  const settings = await mapSettings(options.dbClient);
+  const { serverKey } = settings;
+  const search = mode === "reverse" ? reverseService(settings) : settings[mode];
   if (search === "open_meteo") return new OpenMeteoGeoProvider();
   if (search === "tianditu" && serverKey) return new TiandituProvider(serverKey);
   if (search === "amap") {
@@ -199,7 +206,7 @@ export async function resolveReverseGeocodeProvider(
     return options.geoProvider;
   }
 
-  const provider = await resolveGeoProvider(options);
+  const provider = await resolveGeoProvider(options, "reverse");
   return provider instanceof OpenMeteoGeoProvider ? null : provider;
 }
 

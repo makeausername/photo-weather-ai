@@ -2,7 +2,8 @@ export type PublicMapConfig = {
   provider: "osm" | "amap" | "tianditu" | "off";
   tdtKey?: string;
   ticket?: string;
-  search?: "amap" | "tianditu" | "open_meteo" | "off";
+  search?: "amap" | "tianditu" | "tdt_browser" | "open_meteo" | "off";
+  reverse?: "amap" | "tianditu" | "tdt_browser" | "off";
   amapKey: string | null;
   amapServiceHost: string;
   tileUrl: string;

@@ -61,9 +61,11 @@ export function summarizeUsage(
         ? "ok"
         : used >= limit
           ? "over"
-          : used * 100 >= limit * config.warning
-            ? "warning"
-            : "ok",
+          : used * 100 >= limit * 95
+            ? "critical"
+            : used * 100 >= limit * config.warning
+              ? "warning"
+              : "ok",
     };
   });
 }
@@ -71,9 +73,10 @@ export function summarizeUsage(
 // Browser-direct traffic is estimated. A short-lived per-map ticket limits replay,
 // binds the provider, and lets multiple flushes arrive out of order.
 export function mapTelemetry(app: FastifyInstance, db?: DatabaseClient) {
+  type BrowserMetric = "amapMap" | "tdtTiles" | "browserSearch" | "browserReverse";
   const tickets = new Map<
     string,
-    { metric: "amapMap" | "tdtTiles"; calls: number; failures: number; expires: number }
+    { metric: BrowserMetric; calls: number; failures: number; expires: number }
   >();
   const schema = z
     .object({
@@ -94,18 +97,18 @@ export function mapTelemetry(app: FastifyInstance, db?: DatabaseClient) {
       failures < session.failures ||
       failures - session.failures > calls - session.calls ||
       calls - session.calls > 512 ||
-      (session.metric === "amapMap" && calls !== 1)
+      (session.metric !== "tdtTiles" && calls !== 1)
     )
       return { ok: false };
     const delta = calls - session.calls,
       errors = failures - session.failures;
     session.calls = calls;
     session.failures = failures;
-    if (session.metric === "amapMap") tickets.delete(ticket);
+    if (session.metric !== "tdtTiles") tickets.delete(ticket);
     await recordUsage(db, session.metric, delta, errors);
     return { ok: true };
   });
-  return (metric: "amapMap" | "tdtTiles") => {
+  return (metric: BrowserMetric) => {
     if (!db?.mapUsageDay) return undefined;
     const ticket = randomUUID();
     if (tickets.size >= 4096) tickets.delete(tickets.keys().next().value!);

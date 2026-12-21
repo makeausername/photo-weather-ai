@@ -5,6 +5,7 @@ import {
   type ProviderConfigRecord,
 } from "@photo-weather/db";
 import { mapSettings, mapTelemetry } from "./map-services.js";
+import { reverseService } from "@photo-weather/shared";
 import { proxyAmap } from "./amap-map-proxy.js";
 import {
   loadColumns,
@@ -76,6 +77,7 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
     })
     .strict();
   app.post("/maps/profile", async (request, reply) => {
+    const verify = (request.query as { mode?: string }).mode === "verify";
     const point = pointSchema.safeParse(request.body);
     reply.header("Cache-Control", "private, no-store");
     if (!point.success) return reply.code(400).send({ message: "坐标超出采样范围" });
@@ -105,6 +107,16 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
           relief20km,
           nearRelief,
         } = region.landscape;
+        if (verify)
+          return {
+            dataset: region.datasetVersion,
+            elevation: region.elevationMeters,
+            low: region.minElevation5km,
+            high: region.maxElevation5km,
+            nearRelief,
+            ridgeBearing,
+            rays: horizon.filter((v) => v !== null).length,
+          };
         const columns =
           env.NODE_ENV !== "test" && env.OPEN_METEO_ENABLED === "true"
             ? await loadValleyColumns(valley).catch(() => [])
@@ -129,7 +141,8 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
         };
       }
     }
-    if (!usePublicElevation(env)) return reply.code(503).send({ message: "地形服务未开启" });
+    if (verify || !usePublicElevation(env))
+      return reply.code(503).send({ message: "地形数据不足或服务未开启" });
     try {
       const terrain = await loadMountain(point.data);
       const columns = await loadColumns(point.data).catch(() => []);
@@ -139,16 +152,50 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
     }
   });
   const ticketFor = mapTelemetry(app, options.dbClient);
+  // Resolve each lookup before sending any text or coordinates to a provider.
+  app.get("/maps/lookup", async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const kind = z
+      .object({ kind: z.enum(["search", "reverse", "fallback", "policy"]) })
+      .strict()
+      .safeParse(request.query);
+    if (!kind.success) return reply.code(400).send({ message: "查询类型错误" });
+    const config = await mapSettings(options.dbClient);
+    if (kind.data.kind === "policy")
+      return {
+        provider: config.search,
+        basemap: config.basemap,
+        fallback: config.fallback,
+        reverse: reverseService(config),
+      };
+    const provider = kind.data.kind === "reverse" ? reverseService(config) : config[kind.data.kind];
+    const browser = provider === "tdt_browser";
+    return {
+      provider,
+      fallback: config.fallback,
+      revision: config.revision,
+      ...(browser && config.browserKey
+        ? {
+            browserKey: config.browserKey,
+            ticket: ticketFor(kind.data.kind === "reverse" ? "browserReverse" : "browserSearch"),
+          }
+        : {}),
+    };
+  });
   app.get("/maps/config", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     const settings = await mapSettings(options.dbClient);
-    if (settings.basemap === "off") return { provider: "off", search: settings.search };
+    const lookup = {
+      search: settings.search,
+      reverse: reverseService(settings),
+      fallback: settings.fallback,
+    };
+    if (settings.basemap === "off") return { provider: "off", ...lookup };
     if (settings.basemap === "tianditu") {
-      if (!settings.browserKey || !settings.attribution)
-        return { provider: "off", search: settings.search };
+      if (!settings.browserKey || !settings.attribution) return { provider: "off", ...lookup };
       return {
         provider: "tianditu",
-        search: settings.search,
+        ...lookup,
         ticket: ticketFor("tdtTiles"),
         tdtKey: settings.browserKey,
         tileAttribution: "© 天地图 · " + settings.attribution,
@@ -158,7 +205,7 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
     const config = publicMapConfig(await credentials(options), options.env ?? process.env);
     return {
       ...config,
-      search: settings.search,
+      ...lookup,
       ticket: config.amapKey ? ticketFor("amapMap") : undefined,
     };
   });

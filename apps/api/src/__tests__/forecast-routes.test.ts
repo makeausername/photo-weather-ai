@@ -2113,6 +2113,12 @@ describe("forecast query validation route", () => {
       expect(map.statusCode).toBe(200);
       expect(map.json().local).toMatchObject({elevationMeters:1850,validRays:359,valleyBearing:180,validSamples:1200});
       expect(map.json().profile).toHaveLength(401);
+      const verify = () => app!.inject({method:"POST",url:"/maps/profile?mode=verify",payload:{latitude:30.13,longitude:118.16}});
+      expect((await verify()).json()).toEqual({
+        dataset:"national",elevation:1850,low:600,high:1900,nearRelief:150,ridgeBearing:296,rays:359,
+      });
+      region.validSampleCount=1100;
+      expect((await verify()).statusCode).toBe(503);
     } finally {
       vi.unstubAllGlobals();
     }

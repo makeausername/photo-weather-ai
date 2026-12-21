@@ -1,4 +1,5 @@
 "use client";
+import { searchLocations, nearbyAddress } from "./location-lookup";
 import { readRecentForecastHorizon, rememberForecastHorizon } from "./selected-location";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import { Badge, Button, Card, cn } from "./ui";
 export type PlaceResultSource =
   | "local_location"
   | "local_photo_spot"
+  | "tianditu"
   | "amap"
   | "mock"
   | "open_meteo";
@@ -38,16 +40,6 @@ export type PlaceSearchResult = {
   readonly longitudeWgs84: number;
   readonly elevation: number | null;
   readonly isVerified: boolean;
-};
-
-type SearchResponse = {
-  readonly query: string;
-  readonly results: readonly PlaceSearchResult[];
-};
-
-type SearchErrorPayload = {
-  readonly message?: string;
-  readonly error?: string;
 };
 
 export type SearchStatus = "idle" | "loading" | "ready" | "error";
@@ -116,8 +108,6 @@ type PlaceSearchCardProps = {
   }) => void;
 };
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
-
 export const publicPlaceSearchUnavailableMessage =
   "地点搜索暂时不可用，请稍后重试，或直接输入地点名称与 WGS84 坐标。";
 
@@ -157,6 +147,7 @@ const sourceLabels: Record<PlaceResultSource, string> = {
   local_location: "本地地点",
   local_photo_spot: "本地地点",
   amap: "高德地图",
+  tianditu: "天地图",
   open_meteo: "Open-Meteo",
   mock: "备用地点",
 };
@@ -275,20 +266,6 @@ function formatAddressAndCity(result: PlaceSearchResult): string {
   return `${address} / ${area}`;
 }
 
-async function readSearchErrorMessage(response: Response): Promise<string> {
-  const text = await response.text();
-  if (!text) {
-    return publicPlaceSearchUnavailableMessage;
-  }
-
-  try {
-    const payload = JSON.parse(text) as SearchErrorPayload;
-    return sanitizePlaceSearchErrorMessage(payload.message || payload.error);
-  } catch {
-    return publicPlaceSearchUnavailableMessage;
-  }
-}
-
 export function currentLocationErrorMessage(
   error: Pick<GeolocationPositionError, "code"> | undefined,
 ): string {
@@ -359,17 +336,11 @@ async function reverseGeocodeCurrentLocation(
   coordinates: BrowserCurrentCoordinates,
 ): Promise<BrowserGeolocationReverseResult | null> {
   try {
-    const params = new URLSearchParams({
-      lat: String(coordinates.latitudeWgs84),
-      lng: String(coordinates.longitudeWgs84),
+    const data = await nearbyAddress({
+      latitude: coordinates.latitudeWgs84,
+      longitude: coordinates.longitudeWgs84,
     });
-    const response = await fetch(`${apiBaseUrl}/search/reverse-geocode?${params.toString()}`);
-    if (!response.ok) {
-      return null;
-    }
-
-    const data = (await response.json()) as BrowserGeolocationReverseResult;
-    return data.available === true ? data : null;
+    return data.available ? data : null;
   } catch {
     return null;
   }
@@ -561,21 +532,13 @@ export function PlaceSearchCard({
       setStatus("loading");
       setErrorMessage("");
       try {
-        const response = await fetch(
-          `${apiBaseUrl}/search/places?q=${encodeURIComponent(keyword)}`,
-          {
-            signal,
-          },
-        );
-        if (!response.ok) {
-          throw new Error(await readSearchErrorMessage(response));
-        }
-
-        const data = (await response.json()) as SearchResponse;
+        const data = await searchLocations(keyword, { signal });
+        if (signal?.aborted) return;
+        if (data.problem) throw new Error(data.problem);
         setResults(data.results);
         setStatus("ready");
       } catch (error) {
-        if ((error as Error).name === "AbortError") {
+        if (signal?.aborted || (error as Error).name === "AbortError") {
           return;
         }
 

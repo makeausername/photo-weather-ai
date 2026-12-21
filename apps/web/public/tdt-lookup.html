@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://*.tianditu.gov.cn; style-src 'unsafe-inline' https://*.tianditu.gov.cn; img-src data: https://*.tianditu.gov.cn; connect-src https://*.tianditu.gov.cn; base-uri 'none'; form-action 'none'">
+  <title>天地图地点查询</title>
+  <script>
+    // The official SDK uses parser-time dependency loading. The public web key
+    // stays in the fragment and never goes to the site's server or its logs.
+    const webKey = location.hash.slice(1);
+    if (parent !== window && parent.location.origin === location.origin && /^[a-zA-Z0-9_-]{16,128}$/.test(webKey)) {
+      document.write('<script src="https://api.tianditu.gov.cn/api?v=4.0&tk=' + webKey + '"><\/script>');
+    }
+  </script>
+</head>
+<body>
+  <div id="scope" style="width:320px;height:220px"></div>
+  <script>
+    // One private channel and one lookup per frame. Only the parent can start a query.
+    window.addEventListener("message", function receive(event) {
+      if (parent === window || event.source !== parent || event.origin !== location.origin ||
+          !event.ports[0] || event.data?.type !== "photo-weather-lookup") return;
+      window.removeEventListener("message", receive);
+      const port = event.ports[0];
+      const {keyword, area, point, near} = event.data;
+      const send = (result) => port.postMessage(result);
+      const fail = () => send({failure:true});
+      try {
+        if (point) {
+          const coder = new T.Geocoder();
+          coder.getLocation(new T.LngLat(point.longitude, point.latitude), result => {
+            try {
+              if (!result || Number(result.getStatus()) !== 0) return fail();
+              send({address:result.getAddress() || ""});
+            } catch { fail(); }
+          });
+          return;
+        }
+        // Scope the LocalSearch object to China, without a second visible basemap.
+        const scope = new T.Map("scope", {layers:[]});
+        scope.centerAndZoom(new T.LngLat(104, 35), 4);
+        const search = new T.LocalSearch(scope, {
+          pageCapacity: 12,
+          onSearchComplete(result) {
+            try {
+              if (!result) return fail();
+              const type = Number(result.getResultType());
+              const pois = [1,7].includes(type) ? result.getPois() : [];
+              const region = type === 3 ? result.getArea() : null;
+              const stats = type === 2 ? result.getStatistics() : null;
+              if (![1,2,3,4,5,7].includes(type) && Number(result.getCount?.()) !== 0) return fail();
+              send({
+                places: (region ? [region] : pois || []).slice(0,12).map(p => ({
+                  name:p.name,lonlat:p.lonlat || p.center,address:p.address,province:p.province,city:p.city,county:p.county,region:!!region
+                })),
+                cities:(stats?.priorityCitys || []).slice(0,8).map(c=>({name:c.name,code:String(c.adminCode)}))
+              });
+            } catch { fail(); }
+          }
+        });
+        if (near) search.searchNearby(keyword, new T.LngLat(near.longitude, near.latitude), 10000);
+        else {
+          if (area) search.setSpecifyAdminCode(Number(area));
+          search.search(keyword, 7);
+        }
+      } catch { fail(); }
+    });
+  </script>
+</body>
+</html>

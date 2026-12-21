@@ -15,10 +15,14 @@ export type MapEngine = {
   zoom(delta: number): void;
   interact(enabled: boolean): void;
   resize(): void;
+  center(): SelectedLocation;
+  refine(point: SelectedLocation): void;
   clearCandidate(): void;
   destroy(): void;
 };
 type Events = {
+  aiming(): boolean;
+  move(place: SelectedLocation): void;
   select(place: SelectedLocation): void;
   candidate(place: SelectedLocation): void;
   group(places: readonly SelectedLocation[]): void;
@@ -143,8 +147,16 @@ export async function createOsmMap(
       );
     }
   };
+  const center = () => {
+    const { lat, lng } = map.getCenter();
+    return locationFromMap({ latitude: lat, longitude: lng }, tdt ? "tianditu" : "osm");
+  };
+  map.on("moveend", () => {
+    if (events.aiming()) events.move(center());
+  });
   map.on("zoomend moveend", draw);
   map.on("click", (event: LeafletMouseEvent) => {
+    if (events.aiming()) return;
     candidate?.remove();
     candidate = L.circleMarker(event.latlng, {
       radius: 9,
@@ -166,6 +178,10 @@ export async function createOsmMap(
   let labels: MapLabels = {},
     overlay: ReturnType<typeof L.imageOverlay> | undefined;
   return {
+    center,
+    refine(point) {
+      map.setView([point.latitudeWgs84, point.longitudeWgs84], 16, { animate: false });
+    },
     decorate(next) {
       if (next.relief !== labels.relief) {
         overlay?.remove();
@@ -351,9 +367,17 @@ export async function createAmap(
     map.add(markers);
   };
   map.on("zoomend", draw);
+  const center = () => {
+    const point = map.getCenter();
+    return locationFromMap({ latitude: point.getLat(), longitude: point.getLng() }, "amap");
+  };
+  map.on("moveend", () => {
+    if (events.aiming()) events.move(center());
+  });
   map.on("moveend", draw);
   map.on("complete", () => events.status(""));
   map.on("click", (e: { lnglat: { getLat(): number; getLng(): number } }) => {
+    if (events.aiming()) return;
     if (candidate) map.remove(candidate);
     candidate = new AMap.Marker({
       position: [e.lnglat.getLng(), e.lnglat.getLat()],
@@ -371,6 +395,10 @@ export async function createAmap(
   let labels: MapLabels = {},
     overlay: unknown;
   return {
+    center,
+    refine(point) {
+      map.setZoomAndCenter(16, position(point), true);
+    },
     decorate(next) {
       if (next.relief !== labels.relief) {
         if (overlay) map.remove(overlay);

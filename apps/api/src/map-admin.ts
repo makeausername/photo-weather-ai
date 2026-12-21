@@ -1,7 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { mapSettings, summarizeUsage } from "./map-services.js";
 import { createAuditLog } from "@photo-weather/db";
-import { mapServiceSchema, supportDate, type MapReport } from "@photo-weather/shared";
+import {
+  mapServiceSchema,
+  supportDate,
+  requiresApproval,
+  reverseService,
+  type MapReport,
+} from "@photo-weather/shared";
 import { z } from "zod";
 import type { AdminRoutesOptions } from "./admin-routes.js";
 import { requirePermission } from "./auth-routes.js";
@@ -68,16 +74,22 @@ export function registerMapAdmin(app: FastifyInstance, options: Options) {
       return bad("浏览器端和服务端需要使用不同的天地图密钥。");
     if (next.basemap === "tianditu" && (!next.browserKey || !next.attribution))
       return bad("请填写天地图浏览器端密钥和对应的审图号。");
-    if (next.search === "tianditu" && !next.serverKey) return bad("请填写天地图服务端密钥。");
+    const services = [next.search, reverseService(next), next.fallback];
+    if (services.includes("tianditu") && !next.serverKey) return bad("请填写天地图服务端密钥。");
+    if (services.includes("tdt_browser") && !next.browserKey)
+      return bad("请填写天地图浏览器端密钥。");
+    if (next.fallback !== "off" && (next.search === "off" || next.search === next.fallback))
+      return bad("备用搜索需与主搜索不同，且主搜索已开启。");
     const ready = await readiness(options);
     if (next.basemap === "amap" && !ready.amapMap && old.basemap !== next.basemap)
       return bad("请先在下方启用高德并配置 JS Key 和安全密钥。");
-    if (next.search === "amap" && !ready.amapSearch && old.search !== next.search)
+    if (
+      services.includes("amap") &&
+      !ready.amapSearch &&
+      (old.search !== next.search || old.reverse !== next.reverse || old.fallback !== next.fallback)
+    )
       return bad("请先启用高德并配置 Web 服务密钥。");
-    const changed =
-      (next.basemap !== old.basemap && next.basemap !== "off") ||
-      (next.search !== old.search && ["amap", "tianditu"].includes(next.search));
-    if (changed && !authorizationConfirmed)
+    if (requiresApproval(old, next) && !authorizationConfirmed)
       return bad("切换前请确认已核实使用授权与地图展示要求。");
     try {
       const ok = await db.$transaction(async (tx) => {
@@ -93,10 +105,18 @@ export function registerMapAdmin(app: FastifyInstance, options: Options) {
             action: "maps.update",
             targetType: "system_setting",
             targetId: "maps",
-            beforeJson: { basemap: old.basemap, search: old.search, revision },
+            beforeJson: {
+              basemap: old.basemap,
+              search: old.search,
+              reverse: old.reverse,
+              fallback: old.fallback,
+              revision,
+            },
             afterJson: {
               basemap: next.basemap,
               search: next.search,
+              reverse: next.reverse,
+              fallback: next.fallback,
               warning: next.warning,
               quotas: next.quotas,
               revision: next.revision,
