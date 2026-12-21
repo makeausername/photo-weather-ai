@@ -1873,6 +1873,23 @@
   color: #687960;
   margin-bottom: 18px;
 }
+.photo-app .pw-coordinate-alerts {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.photo-app .pw-workbench > .pw-coordinate-alerts {
+  margin-block: 8px 12px;
+  color: var(--pw-muted);
+}
+.photo-app .pw-coordinate-alerts details :is(p, h3) {
+  color: #67370f;
+}
+.photo-app .pw-workbench .pw-coordinate-alerts summary {
+  line-height: 1.55;
+  padding-block: 6px;
+  touch-action: manipulation;
+}
 .photo-app .pw-datastatus p {
   width: 100%;
 }

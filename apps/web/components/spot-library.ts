@@ -33,6 +33,7 @@ export type Spot = {
   scene: PhotoScene;
   neighbor: string;
   localities: string;
+  administration?: string;
   keywords: string[];
 };
 export type SpotQuery = {
@@ -47,15 +48,25 @@ export function fold(text: string) {
     .toLowerCase()
     .replace(/[\s·—_\-()（）]/gu, "");
 }
-export function buildLibrary(input: unknown) {
+type Areas = Record<string, [number, number, string, string, string]>;
+export function buildLibrary(input: unknown, areas: Areas = {}) {
   if (!Array.isArray(input) || !input.length) throw Error("空机位库");
   const regions = new Map<string, Spot[]>(),
     all: Spot[] = [];
   const regionCodes = new Map(provinces.map((p) => [p.name, p.code]));
   for (const row of input) {
     if (!Array.isArray(row) || row.length !== 9) throw Error("机位格式错误");
-    const [id, province, name, latitudeWgs84, longitudeWgs84, kind, more, neighbor, localities] =
+    const [id, original, name, latitudeWgs84, longitudeWgs84, kind, more, neighbor, localities] =
       row as SpotRow;
+    const entry = areas[id];
+    const area =
+      Array.isArray(entry) &&
+      entry[0] === latitudeWgs84 &&
+      entry[1] === longitudeWgs84 &&
+      entry.slice(2).every((s) => typeof s === "string")
+        ? entry
+        : undefined;
+    const province = area?.[2] || original;
     const region = regionCodes.get(province);
     if (
       !region ||
@@ -74,7 +85,7 @@ export function buildLibrary(input: unknown) {
       throw Error("无效机位");
     // A coastal landmark such as 海月广场 needs its scenic context (三亚湾 / 椰梦长廊).
     const scene = inferScene(neighbor + " " + name);
-    const nearby = neighbor.split(" ").at(-1) || localities.split(" ")[0];
+    const nearby = neighbor.split(" ").at(-1);
     const displayName =
       name === "未命名观景点" && nearby ? descriptions.get(id) ?? nearby + "附近观景点" : name;
     const point: SelectedLocation = {
@@ -101,7 +112,8 @@ export function buildLibrary(input: unknown) {
       scene,
       neighbor,
       keywords: neighbor.split(" ").map(fold),
-      localities,
+      administration: area?.[3],
+      localities: area?.[4] || localities,
     };
     all.push(item);
     if (!regions.has(region)) regions.set(region, []);
@@ -112,10 +124,15 @@ export function buildLibrary(input: unknown) {
 export type SpotLibrary = ReturnType<typeof buildLibrary>;
 let cache: Promise<SpotLibrary> | undefined;
 export function getBaseLibrary() {
-  return (cache ??= fetch(datasetPath, { credentials: "omit" })
-    .then(async (r) => {
+  return (cache ??= Promise.all([
+    fetch(datasetPath, { credentials: "omit" }),
+    fetch("/photo-regions-20261220.json", { credentials: "omit" })
+      .then(async (r) => (r.ok ? (await r.json()).areas : undefined))
+      .catch(() => undefined),
+  ])
+    .then(async ([r, areas]) => {
       if (!r.ok) throw Error();
-      return buildLibrary((await r.json()).rows);
+      return buildLibrary((await r.json()).rows, areas ?? {});
     })
     .catch(() => {
       cache = undefined;

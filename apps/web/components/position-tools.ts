@@ -1,7 +1,7 @@
 import { gcj02ToWgs84 } from "@photo-weather/geo";
 import type { SelectedLocation } from "./selected-location";
 
-import { viewpointRegions, viewpointScenes } from "@photo-weather/shared";
+import { viewpointRegions, viewpointScenes, type PointRegion } from "@photo-weather/shared";
 export const provinces = viewpointRegions;
 export const systems = ["WGS84", "CGCS2000", "GCJ-02", "BD-09"] as const;
 export type System = (typeof systems)[number];
@@ -103,6 +103,7 @@ export function distanceLabel(from: Coordinates, to: Coordinates) {
   return meters < 1000 ? Math.round(meters) + " m" : (meters / 1000).toFixed(1) + " km";
 }
 export type TerrainEvidence = {
+  pointRegion?: PointRegion;
   dataset: string;
   seaLevelPatch?: boolean;
   elevation: number;

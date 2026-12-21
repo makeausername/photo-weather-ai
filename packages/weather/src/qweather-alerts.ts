@@ -40,6 +40,8 @@ export function normalizeQWeatherAlerts(body: Record<string, unknown>): readonly
     ) {
       throw new Error("QWeather alert response contains invalid required fields.");
     }
+    const issued = toText(record.issuedTime);
+    const onset = toText(record.onsetTime);
     const color = (record.color as { code?: string } | undefined)?.code;
     const severityLevel =
       record.severity === "extreme"
@@ -63,6 +65,8 @@ export function normalizeQWeatherAlerts(body: Record<string, unknown>): readonly
         startsAt,
         endsAt,
         level,
+        ...(issued && Number.isFinite(Date.parse(issued)) ? { issuedAt: issued } : {}),
+        ...(onset && Number.isFinite(Date.parse(onset)) ? { onsetAt: onset } : {}),
         senderName: toText(record.senderName) ?? undefined,
         instruction: toText(record.instruction) ?? undefined,
         attributions,

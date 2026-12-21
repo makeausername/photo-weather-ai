@@ -2115,6 +2115,7 @@ describe("forecast query validation route", () => {
       expect(map.json().profile).toHaveLength(401);
       const verify = () => app!.inject({method:"POST",url:"/maps/profile?mode=verify",payload:{latitude:30.13,longitude:118.16}});
       expect((await verify()).json()).toEqual({
+        pointRegion:expect.objectContaining({province:"安徽省",city:"黄山市",district:"黄山区"}),
         dataset:"national",elevation:1850,low:600,high:1900,nearRelief:150,ridgeBearing:296,rays:359,
       });
       region.elevationMeters=8;

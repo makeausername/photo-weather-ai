@@ -1,3 +1,4 @@
+import { scopeLabels } from "@photo-weather/shared";
 import {
   forecastHorizonLabels,
   formatLocalDateTime,
@@ -43,7 +44,12 @@ export function buildShareDocument(
   const alerts = result.weatherAlerts ?? [];
   if (alerts.length) {
     // Keep warning titles ahead of the opportunity cards, even when the cover overflows.
-    sections.unshift({ title: "天气预警", lines: alerts.map((alert) => alert.title) });
+    sections.unshift({
+      title: "天气预警",
+      lines: alerts.map((alert) =>
+        alert.scope ? scopeLabels[alert.scope] + " · " + alert.title : alert.title,
+      ),
+    });
   } else if (result.weatherAlertsStatus !== "available") {
     sections.push({
       title: "预警资料",

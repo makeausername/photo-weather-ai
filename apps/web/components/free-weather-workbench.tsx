@@ -1,4 +1,5 @@
 "use client";
+import { WeatherAlerts } from "../app/forecast/weather-alerts";
 import { SupportEntry } from "./voluntary-support";
 
 import Link from "next/link";
@@ -1187,6 +1188,9 @@ export function FreeWeatherWorkbench({
         </div>
       )}
       {location && !candidate && (!result || view !== "sun") && status}
+      {!candidate && !searchOpen && result && Boolean(result.weatherAlerts?.length) && (
+        <CoordinateAlerts key={location?.id} result={result} />
+      )}
       {busy && !candidate && result && (
         <span className="pw-refresh-note" role="status">
           正在更新预报…
@@ -1537,6 +1541,20 @@ export function FreeWeatherWorkbench({
   );
 }
 
+function CoordinateAlerts({ result }: { readonly result: ForecastCalculationResult }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!result.weatherAlerts?.length) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [result]);
+  return (
+    <div className="pw-coordinate-alerts">
+      <WeatherAlerts result={result} asOf={now} />
+    </div>
+  );
+}
+
 function DataStatus({ result }: { readonly result: ForecastCalculationResult }) {
   const good = scoreAvailable(result);
   return (
@@ -1568,9 +1586,7 @@ function DataStatus({ result }: { readonly result: ForecastCalculationResult }) 
       </span>
       {result.weatherDataFreshness === "stale" && <strong>缓存数据已过期，请谨慎参考</strong>}
       {!good && <p>{result.weatherEvidenceReasonZh ?? result.weatherNoticeZh}</p>}
-      {(result.weatherAlerts ?? []).map((alert) => (
-        <p key={alert.title}>{alert.title}</p>
-      ))}
+      {!result.weatherAlerts?.length && <CoordinateAlerts result={result} />}
     </div>
   );
 }

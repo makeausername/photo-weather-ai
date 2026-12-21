@@ -192,7 +192,7 @@ export class QWeatherClient {
     coordinates: Coordinates,
   ): Promise<QWeatherFetchResult<Record<string, unknown>>> {
     return this.fetchJson<Record<string, unknown>>(
-      `/weatheralert/v1/current/${formatCoordinate(coordinates.latitude)}/${formatCoordinate(coordinates.longitude)}`,
+      `/weatheralert/v1/current/${Number(coordinates.latitude.toFixed(2))}/${Number(coordinates.longitude.toFixed(2))}`,
       { localTime: true },
     );
   }

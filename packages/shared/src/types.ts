@@ -942,7 +942,19 @@ export type AstroWindowBundle = {
   readonly recommendedMilkyWayWindows: readonly AstroWindow[];
 };
 
+export type PointRegion = {
+  readonly candidates?: readonly string[];
+  readonly version: string;
+  readonly province?: string;
+  readonly city?: string;
+  readonly district?: string;
+  readonly status: "district" | "partial" | "boundary" | "unknown";
+};
+
 export type ForecastWeatherAlert = {
+  readonly issuedAt?: string;
+  readonly onsetAt?: string;
+  readonly scope?: "local" | "city" | "province" | "boundary" | "other" | "unknown";
   readonly id: string;
   readonly level: "blue" | "yellow" | "orange" | "red" | "unknown";
   readonly title: string;
@@ -2248,6 +2260,7 @@ export type TargetDailyBreakdown = {
 };
 
 export type ForecastCalculationResult = {
+  readonly pointRegion?: PointRegion;
   readonly place: Place;
   readonly horizon: ForecastHorizon;
   readonly target: ForecastTarget;

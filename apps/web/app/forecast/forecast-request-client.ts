@@ -14,7 +14,7 @@ const defaultRetryCount = 2;
 const defaultRetryDelayMs = [600, 1200, 2400] as const;
 export const defaultSuccessCacheTtlMs = 5 * 60 * 1000;
 const defaultStaleCacheTtlMs = 30 * 60 * 1000;
-const forecastCacheVersion = 15 as const;
+const forecastCacheVersion = 16 as const;
 const sessionCachePrefix = `photo_weather_forecast_calculation:v${forecastCacheVersion}:`;
 const maxSessionCachePayloadChars = 2_000_000;
 
@@ -480,7 +480,8 @@ function isUsableCacheRecord(
     !record ||
     record.version !== forecastCacheVersion ||
     record.queryKey !== queryKey ||
-    !isForecastResultCompatibleWithCurrentClient(record.result)
+    !isForecastResultCompatibleWithCurrentClient(record.result) ||
+    record.result.weatherAlerts?.some((a) => a.endsAt && Date.parse(a.endsAt) <= now)
   ) {
     return false;
   }

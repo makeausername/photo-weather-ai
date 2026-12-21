@@ -2,6 +2,30 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model ForecastCheck {
+  point String
+  valid DateTime @db.Timestamptz(3)
+  lead String
+  issued DateTime @db.Timestamptz(3)
+  province String
+  height String
+  model String
+  source String
+  temp Float?
+  wind Float?
+  cloud Float?
+  rain Boolean?
+  observed DateTime? @db.Timestamptz(3)
+  actualTemp Float?
+  actualWind Float?
+  actualCloud Float?
+  actualRain Boolean?
+
+  @@id([point, valid, lead, source])
+  @@index([valid])
+  @@map("forecast_checks")
+}
+
 model ViewpointReview {
   id String @id
   revision Int

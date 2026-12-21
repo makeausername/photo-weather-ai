@@ -1,3 +1,4 @@
+import { resolveRegion } from "./point-region.js";
 import type { FastifyInstance } from "fastify";
 import {
   getRuntimeProviderConfig,
@@ -132,6 +133,7 @@ export function registerMapRoutes(app: FastifyInstance, options: Options = {}) {
           grid.filter((h) => h === 0).length >= grid.length * 0.12;
         if (verify)
           return {
+            pointRegion: resolveRegion(point.data),
             dataset: region.datasetVersion,
             ...(seaLevelPatch ? { seaLevelPatch: true } : {}),
             elevation: region.elevationMeters,

@@ -1,5 +1,6 @@
 "use client";
 
+import { regionLabel } from "@photo-weather/shared";
 import { useEffect, useRef, useState } from "react";
 import type { SelectedLocation } from "./selected-location";
 import { publicApiFetch } from "./api-client";
@@ -182,6 +183,14 @@ export function TerrainCheck({
           <strong>海拔约 {Math.round(elevation)} m</strong>
           <span>100 m 内起伏 {Math.round(nearRelief)} m</span>
         </div>
+        {data.pointRegion && (
+          <p>
+            机位归属参考 · {regionLabel(data.pointRegion)} ·{" "}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+              © OpenStreetMap 贡献者
+            </a>
+          </p>
+        )}
         <div>机位地形 · {stationLandform(data)}</div>
         <div className="pw-dem-scale" aria-hidden>
           <i style={{ left: percent + "%" }} />

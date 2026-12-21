@@ -1,3 +1,6 @@
+import { matchAlerts } from "@photo-weather/shared";
+import { resolveRegion } from "./point-region.js";
+import { recordChecks, startVerification } from "./forecast-checks.js";
 import { createHash } from "node:crypto";
 import { readPublicSiteConfig } from "./public-site-routes.js";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -436,6 +439,8 @@ export function registerForecastRoutes(
       : env.NODE_ENV === "test"
         ? new WeatherDataService(createWeatherProvider({ nodeEnv: "test" }))
         : new WeatherIntelligenceService({ providers: [] }));
+  if (options.dbClient && env.NODE_ENV === "production")
+    startVerification(app, env, weatherDataService);
   const terrainProvider = options.terrainProvider;
   const elevationService =
     options.elevationService ??
@@ -843,18 +848,25 @@ function writeForecastCalculateSuccessCache(
   cacheKey: string,
   response: ForecastCalculationResult,
 ): void {
+  const validity = Math.min(
+    Infinity,
+    ...(response.weatherAlerts ?? []).flatMap((a) =>
+      a.endsAt ? [Date.parse(a.endsAt) - Date.now()] : [],
+    ),
+  );
+  if (!(validity > 0)) return;
   writeCachedValue(
     cacheState.fresh,
     cacheKey,
     response,
-    cacheState.freshTtlMs,
+    Math.min(validity, cacheState.freshTtlMs),
     cacheState.maxEntries,
   );
   writeCachedValue(
     cacheState.stale,
     cacheKey,
     response,
-    cacheState.staleIfErrorTtlMs,
+    Math.min(validity, cacheState.staleIfErrorTtlMs),
     cacheState.maxEntries,
   );
 }
@@ -981,7 +993,7 @@ async function calculateForecastResultWithCalibration(
   dbClient: DatabaseClient | undefined,
   logger: FastifyBaseLogger,
 ): Promise<ForecastCalculationResult> {
-  const result = await calculateForecastResult(
+  const { result, bundle, coordinates, pointRegion } = await calculateForecastResult(
     query,
     requestOptions,
     weatherDataService,
@@ -992,6 +1004,16 @@ async function calculateForecastResultWithCalibration(
     logger,
   );
   assertForecastResultHasRealWeatherEvidence(result);
+  if (dbClient && process.env.NODE_ENV === "production") {
+    void recordChecks(
+      bundle,
+      coordinates,
+      pointRegion,
+      result.terrainAnalysis.terrainProfile.elevationMeters,
+      "日常查询",
+      result.professionalHourlyData,
+    ).catch(() => logger.warn("预报验证样本未写入"));
+  }
   logWeatherRuntimeFusionDiagnostics(logger, result);
   logCloudSeaCoverageDiagnostics(logger, result);
   logGlowScoringDiagnostics(logger, result);
@@ -1143,7 +1165,7 @@ async function calculateForecastResult(
   astroServiceClient: AstroServiceClientLike,
   astroServiceConfig: AstroServiceConfig,
   logger: FastifyBaseLogger,
-): Promise<ForecastCalculationResult> {
+) {
   const shouldUseAstroService =
     astroServiceConfig.enabled &&
     (query.target === "astro" || query.target === "glow" || query.target === "general");
@@ -1284,10 +1306,28 @@ async function calculateForecastResult(
         }
       : {}),
   };
-  const calculationInput = buildForecastInputFromWeatherBundle(query, weatherDataBundle, {
-    forecastRange,
-    terrainAnalysis,
+  const pointRegion = resolveRegion(coordinates);
+  const withVerification = (result: ForecastCalculationResult) => ({
+    pointRegion,
+    coordinates,
+    bundle: weatherDataBundle,
+    result: { ...result, pointRegion },
   });
+  const calculationInput = buildForecastInputFromWeatherBundle(
+    query,
+    {
+      ...weatherDataBundle,
+      alerts: matchAlerts(
+        weatherDataBundle.alerts ?? [],
+        pointRegion,
+        Date.parse(forecastRange.forecastStart),
+      ),
+    },
+    {
+      forecastRange,
+      terrainAnalysis,
+    },
+  );
 
   const landscape = region?.landscape;
   function applySkyline(
@@ -1343,14 +1383,16 @@ async function calculateForecastResult(
   }
   if (!shouldUseAstroService) {
     const enriched = applySkyline(calculationInput.astroSummaries);
-    return calculateForecast(
-      enriched
-        ? {
-            ...calculationInput,
-            terrainAnalysis: enriched,
-            terrainSummary: flattenTerrainAnalysis(enriched),
-          }
-        : calculationInput,
+    return withVerification(
+      calculateForecast(
+        enriched
+          ? {
+              ...calculationInput,
+              terrainAnalysis: enriched,
+              terrainSummary: flattenTerrainAnalysis(enriched),
+            }
+          : calculationInput,
+      ),
     );
   }
 
@@ -1376,16 +1418,18 @@ async function calculateForecastResult(
       logger,
     }));
 
-  return calculateForecast({
-    ...calculationInput,
-    terrainAnalysis: enrichedTerrainAnalysis,
-    terrainSummary: flattenTerrainAnalysis(enrichedTerrainAnalysis),
-    astroSummaries: astroServiceData.astroSummaries,
-    astroWindowBundle: astroServiceData.astroWindowBundle,
-    astroCalculationBasis: astroServiceData.astroCalculationBasis,
-    astroDataSourceLabelZh: astroServiceData.astroDataSourceLabelZh,
-    lightPollution: astroServiceData.lightPollution,
-  });
+  return withVerification(
+    calculateForecast({
+      ...calculationInput,
+      terrainAnalysis: enrichedTerrainAnalysis,
+      terrainSummary: flattenTerrainAnalysis(enrichedTerrainAnalysis),
+      astroSummaries: astroServiceData.astroSummaries,
+      astroWindowBundle: astroServiceData.astroWindowBundle,
+      astroCalculationBasis: astroServiceData.astroCalculationBasis,
+      astroDataSourceLabelZh: astroServiceData.astroDataSourceLabelZh,
+      lightPollution: astroServiceData.lightPollution,
+    }),
+  );
 }
 
 function hasSufficientRealWeatherEvidence(bundle: WeatherDataBundle): boolean {

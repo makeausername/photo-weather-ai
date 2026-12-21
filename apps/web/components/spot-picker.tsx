@@ -90,9 +90,8 @@ export function SpotPicker({
     point,
     scene: category,
     related,
-    neighbor,
-    localities,
     kind,
+    administration,
   }: (typeof items)[number]) => (
     <button type="button" className="pw-spot" key={point.id} onClick={() => onPick(point)}>
       <span>
@@ -109,10 +108,8 @@ export function SpotPicker({
         </small>
       </span>
       <span>
-        {point.province}
-        {neighbor || localities
-          ? " · 邻近 " + (neighbor ? neighbor.split(" ").slice(0, 2).join(" ") : localities)
-          : ""}
+        {administration ||
+          point.province + " · " + (point.dataStatus === "verified" ? "核验分区" : "索引分区")}
         {location && " · 距当前机位 " + distanceLabel(location, point)}
       </span>
       <span>

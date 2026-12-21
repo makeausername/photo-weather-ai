@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { dimensions, verificationReport } from "./forecast-checks.js";
 import { mapSettings, summarizeUsage } from "./map-services.js";
 import { createAuditLog } from "@photo-weather/db";
 import {
@@ -46,6 +47,14 @@ export function registerMapAdmin(app: FastifyInstance, options: Options) {
       usage: summarizeUsage(config, today, rows),
     };
   };
+  app.get("/admin/forecast-checks", async (req, reply) => {
+    if (!(await requirePermission(req, reply, db, authConfig, "providers.manage"))) return reply;
+    if (!db) return reply.code(503).send({ message: "数据库尚未就绪" });
+    const params = z.object({ by: z.enum(dimensions).default("lead") }).safeParse(req.query);
+    if (!params.success) return reply.code(400).send({ message: "无效统计分组" });
+    reply.header("Cache-Control", "no-store");
+    return verificationReport(params.data.by, options.env ?? process.env);
+  });
   app.get("/admin/map-services", async (req, reply) => {
     if (!(await requirePermission(req, reply, db, authConfig, "providers.manage"))) return reply;
     if (!db?.mapServiceConfig || !db.mapUsageDay)

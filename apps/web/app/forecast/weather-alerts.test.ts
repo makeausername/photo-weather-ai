@@ -22,6 +22,34 @@ describe("official weather warning display", () => {
       "天气预警暂未获取",
     );
   });
+  it("summarizes by issuer and keeps the original warning accessible", () => {
+    const a = {
+      id: "1",
+      title: "暴雪预警",
+      level: "orange" as const,
+      startsAt: "2026-12-20T10:00:00Z",
+      description: "封路",
+      issuedAt: "2026-12-20T09:00:00Z",
+    };
+    const html = render({
+      pointRegion: {
+        province: "新疆维吾尔自治区",
+        version: "20261220",
+        status: "boundary",
+        candidates: ["博乐市", "霍城县"],
+      },
+      weatherAlerts: [
+        { ...a, scope: "boundary" },
+        { ...a, id: "2", scope: "province" },
+      ],
+    });
+    expect(html).toContain("共 2 条");
+    expect(html).toContain("交界地区发布 1");
+    expect(html).toContain("省级发布 1");
+    expect(html).toContain("博乐市 / 霍城县");
+    expect(html).toContain("封路");
+    expect(html).toContain("17:00");
+  });
   it("shows warning instructions, localized validity and required attribution safely", () => {
     const html = render({
       weatherAlertsStatus: "available",

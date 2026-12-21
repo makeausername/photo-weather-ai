@@ -50,6 +50,9 @@ export class QWeatherRealProvider implements WeatherProvider {
     const result = await this.options.client.fetchWeatherNow(location);
     this.recordFetch(result.statusCode, result.latencyMs);
     const now = result.body.now ?? {};
+    if (typeof now.obsTime !== "string" || !Number.isFinite(Date.parse(now.obsTime))) {
+      throw new Error("QWeather observation time unavailable");
+    }
     const weatherCode = typeof now.icon === "string" ? now.icon : null;
     const temperature = toNumber(now.temp);
     const humidity = nullablePercent(now.humidity);
@@ -71,7 +74,7 @@ export class QWeatherRealProvider implements WeatherProvider {
     return {
       dataKind: "observation",
       provider: source.providerCode,
-      observedAt: typeof now.obsTime === "string" ? now.obsTime : new Date().toISOString(),
+      observedAt: now.obsTime,
       coordinates: input.coordinates,
       condition: weatherConditionFromCode(weatherCode),
       summary: typeof now.text === "string" ? now.text : "和风天气实时天气",

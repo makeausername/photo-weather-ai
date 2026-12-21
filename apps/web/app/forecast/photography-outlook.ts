@@ -557,7 +557,7 @@ export function buildPhotographyOutlook(result: ForecastCalculationResult) {
           : "清晨或傍晚的光线窗口短；云缝一直不开，就及时改拍近景，控制等待成本。"
         : "能见度、风和降水仍待确认，暂不据此安排清晨或傍晚长时间等待。",
     alerts.length
-      ? `当地预警：${alerts.map((a) => a.title).join("；")}。出发前查看预警详情与现场通行提示。`
+      ? `坐标查询返回 ${alerts.length} 条预警，${alerts[0]?.title}。请核对影响区域、时段与现场通行提示。`
       : result.weatherAlertsStatus !== "available"
         ? "当地天气预警待确认，出发前查看最新预警和通行情况。"
         : `移动途中留意能见度变化，${scene.mountain ? "山路或" : ""}湿滑地面优先稳步通行。`,

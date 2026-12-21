@@ -66,7 +66,9 @@ describe("QWeatherRealProvider unavailable auxiliary data", () => {
         fetcher,
       }),
     });
-    const input = { coordinates: { latitude: 30.2, longitude: 120.1, system: "wgs84" as const } };
+    const input = {
+      coordinates: { latitude: 30.2034, longitude: 120.0991, system: "wgs84" as const },
+    };
     await expect(provider.getWeatherAlerts(input)).resolves.toEqual([]);
     const url = new URL(fetcher.mock.calls[0]![0]);
     expect(url.pathname).toBe("/weatheralert/v1/current/30.2/120.1");
